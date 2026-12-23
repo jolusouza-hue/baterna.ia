@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protoboard nova</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --line: #dcd9d0; --text: #23231f; --muted: #6b6a64;
+    --ok: #0f6e56; --accent: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121315; --panel: #1b1d20; --line: #33373c; --text: #dde0e4; --muted: #8d939b;
+      --ok: #3fbf94; --accent: #ff8a3d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121315; --panel: #1b1d20; --line: #33373c; --text: #dde0e4; --muted: #8d939b;
+    --ok: #3fbf94; --accent: #ff8a3d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--text);
+         font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 21px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0; }
+  p { margin: 0 0 8px; }
+  .sub { color: var(--muted); margin-bottom: 16px; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+  nav a { color: var(--text); text-decoration: none; border: 1px solid var(--line); background: var(--panel);
+          border-radius: 999px; padding: 3px 12px; font-size: 13px; }
+  nav a .count { color: var(--muted); margin-left: 4px; }
+  nav a.done { border-color: var(--ok); color: var(--ok); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+          padding: 16px; margin-bottom: 20px; break-inside: avoid; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  .head .count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .head .count.done { color: var(--ok); font-weight: 600; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  .board { overflow-x: auto; margin: 0 -4px 12px; }
+  .board svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+  .board.wide svg { max-width: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 6px;
+       border-bottom: 1px solid var(--line); }
+  td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.checked td:not(:first-child) { color: var(--muted); text-decoration: line-through; }
+  td:first-child { width: 28px; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--ok); margin: 2px 0 0; }
+  .pos { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 600; }
+  .kit { display: inline-block; padding: 0 7px; border-radius: 999px; background: #E1F5EE; color: #085041; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 16px 0 4px; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .note b { color: var(--text); }
+  .warn { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 10px 0 0; font-size: 13px; }
+  ol.steps { margin: 0; padding-left: 20px; }
+  ol.steps li { margin-bottom: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 22px; height: 14px; border-radius: 3px; border: 1px solid; }
+  .tools { display: flex; gap: 8px; margin-bottom: 16px; }
+  button { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+           border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  @media print {
+    body { background: #fff; color: #000; padding: 0; }
+    nav, .tools { display: none; }
+    .card { border-color: #bbb; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Protoboard nova: todos os pads no mesmo padrão</h1>
+  <p class="sub">Protoboard de 830 pontos na horizontal: trilhos em cima (+ vermelho, – azul), letras A a E na metade de cima
+    (A é a mais perto dos trilhos), F a J na de baixo, colunas numeradas como na sua protoboard (escolha abaixo). Cada pad ocupa 4 colunas e fica a
+    4 (bateria) ou 6 (pratos) colunas do próximo (espaço para a chave de fenda nos bornes). Jumpers do kit rígido: o tamanho está em cada linha.
+    Marque cada item ao conferir; fica salvo neste navegador.</p>
+  <nav id="nav"></nav>
+  <div class="tools"><label style="font-size:13px">Numeração da protoboard:
+    <select id="numDir" style="font:inherit;font-size:13px;margin-left:4px">
+      <option value="rev">63 à esquerda, diminuindo (impresso 60, 55 ... 5, 1)</option>
+      <option value="fwd">1 à esquerda, aumentando (1, 5 ... 60)</option>
+    </select></label>
+    <button id="reset" type="button">Limpar marcações</button><button type="button" onclick="print()">Imprimir</button></div>
+  <div id="cards"></div>
+</main>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+// A montagem é sempre a mesma, da esquerda para a direita (posição 1 = coluna da ponta esquerda).
+// Só o número impresso muda: protoboard com o 63 à esquerda (diminuindo) ou com o 1 à esquerda.
+let DIR = 'rev';
+try { DIR = localStorage.getItem('badrums-proto2-dir') || 'rev'; } catch {}
+const lab = (c) => DIR === 'rev' ? 64 - c : c;
+const span = (a, b) => `${lab(a)} a ${lab(b)}`;
+
+// Cores das etiquetas
+const PILL = {
+  B:   ['#DCEBF7', '#185FA5', '#0C447C'],   // borne
+  R:   ['#FAEEDA', '#854F0B', '#633806'],   // resistor
+  D:   ['#EEEDFE', '#534AB7', '#3C3489'],   // diodo
+  J:   ['#E1F5EE', '#0F6E56', '#085041'],   // jumper do kit
+  A:   ['#FFF3C4', '#8A6A00', '#5C4700'],   // fio para o Arduino
+  G:   ['#E6F1FB', '#185FA5', '#0C447C'],   // terra / 5V
+};
+const kindOf = (t) => /^B/.test(t) ? 'B' : (t === '1M' || t === '10k') ? 'R' : (t === 'Ds' || t === 'Dc') ? 'D' : /^A\d|^p\d/.test(t) ? 'A' : (t === 'GND' || t === '5V') ? 'G' : 'J';
+const LINE = { B: '#185FA5', R: '#B5651D', D: '#534AB7', J: '#0F6E56', A: '#C9A000', G: '#185FA5' };
+
+// Trilho (protoboard nova): cobre da coluna 3 à 61, furos em grupos de 5, com a divisória no meio (coluna 32).
+// A posição dos furos é só para o desenho: no trilho, qualquer furo da fileira certa serve.
+const RAIL_CUT = 32, RAIL_FROM = 3, RAIL_TO = 61;
+const RAILS = [];
+for (let u = RAIL_FROM; u <= RAIL_TO; u++) if (u !== RAIL_CUT) RAILS.push(u);   // um furo em cima de cada coluna
+const railU = (n) => RAILS[n - 1];
+
+// ---------- os canais ----------
+// c = coluna do sinal. Padrão: c (sinal), c+2 (terra do borne), c+3 (entrada do Arduino).
+const CH = [
+  { id: 'crash',   name: 'Crash',   c: 3,  pin: 'A0', color: '#e0679b' },
+  { id: 'chimbal', name: 'Chimbal', c: 11, pin: 'A2', color: '#3fbf94' },
+  { id: 'caixa',   name: 'Caixa',   c: 19, pin: 'A3', color: '#e8a33d' },
+  { id: 'tom1',    name: 'Tom 1',   c: 27, pin: 'A5', color: '#4aa3df' },
+  { id: 'surdo',   name: 'Surdo',   c: 35, pin: 'A8', pinNote: 'pino digital 8', color: '#9577e0' },
+  { id: 'tom2',    name: 'Tom 2',   c: 45, pin: 'A9', pinNote: 'pino digital 9', color: '#5b7fe0' },
+  { id: 'ride',    name: 'Ride',    c: 55, pin: 'A7', pinNote: 'pino digital 6', color: '#e0864a' },
+];
+
+function channelParts(ch) {
+  const c = ch.c, s = c, g = c + 2, e = c + 3;
+  return [
+    ['Borne P10 (2 parafusos): perninha do fio <b>vermelho</b> do cabo / do fio <b>preto</b>', [{ c: s, r: 'I', t: 'Bv' }, { c: g, r: 'I', t: 'Bp' }], ''],
+    ['Jumper do sinal: atravessa o meio da protoboard', [{ c: s, r: 'F', t: 'J7' }, { c: s, r: 'E', t: 'J7' }], '7 mm'],
+    ['Jumper do terra do cabo: sai da metade de BAIXO (coluna do fio preto) e sobe até o trilho –, uma coluna depois da entrada', [{ c: g, r: 'F', t: 'Jt' }, { rail: '-', near: e + 1, t: 'Jt' }], '22 ou 25 mm (o que alcançar)'],
+    ['Resistor 1 MΩ (marrom, preto, verde)', [{ c: s, r: 'C', t: '1M' }, { rail: '-', near: s + 1, t: '1M' }], ''],
+    ['Resistor 10 kΩ (marrom, preto, laranja): passa por cima do jumper do terra', [{ c: s, r: 'D', t: '10k' }, { c: e, r: 'D', t: '10k' }], ''],
+    ['Diodo B: <b>faixa</b> no canal / sem faixa no trilho –', [{ c: e, r: 'C', t: 'Dc' }, { rail: '-', near: e, t: 'Ds' }], ''],
+    ['Diodo A: sem faixa no canal / <b>faixa</b> no trilho +', [{ c: e, r: 'B', t: 'Ds' }, { rail: '+', near: e, t: 'Dc' }], ''],
+    [`Fio até o <b>${ch.pin}</b> do Leonardo${ch.pinNote ? ' (' + ch.pinNote + ')' : ''}: na fileira E ou na A da coluna da entrada (as duas servem)`, [{ c: e, r: 'E', t: ch.pin }], 'fio flexível (dupont)'],
+  ];
+}
+
+const ROWS_T = ['A', 'B', 'C', 'D', 'E'], ROWS_B = ['F', 'G', 'H', 'I', 'J'];
+const Y = { num: 14, '+': 34, '-': 60, A: 100, B: 124, C: 148, D: 172, E: 196, F: 244, G: 268, H: 292, I: 316, J: 340, cols: 366 };
+
+const el = (name, attrs, parent, text) => {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+};
+
+function railHole(near, taken) {
+  let best = null;
+  for (let n = 1; n <= RAILS.length; n++) {
+    if (taken.has(n)) continue;
+    const u = railU(n);
+    if ((u < RAIL_CUT) !== (near < RAIL_CUT)) continue;   // mesma metade do trilho
+    if (best === null || Math.abs(u - near) < Math.abs(railU(best) - near)) best = n;
+  }
+  return best;
+}
+
+// Desenha um trecho da protoboard (colunas c0..c1) com as peças
+function drawBoard(c0, c1, parts, opts = {}) {
+  const P = opts.P || 26, L = 40, small = P < 20;
+  const x = (u) => L + (u - c0) * P + P / 2;
+  const W = L + (c1 - c0 + 1) * P + 12, H = 380;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'font-family': 'Segoe UI, Arial, sans-serif', role: 'img', 'aria-label': opts.label || 'Protoboard' });
+  el('rect', { x: 0, y: 0, width: W, height: H, rx: 8, fill: '#FBFAF6', stroke: '#D9D6CC' }, svg);
+  // canal do meio
+  el('rect', { x: x(c0) - P / 2, y: Y.E + 14, width: (c1 - c0 + 1) * P, height: Y.F - Y.E - 28, fill: '#EFEDE6' }, svg);
+
+  // trilhos (com o corte do meio)
+  for (const [r, col, dy] of [['+', '#E24B4A', -11], ['-', '#378ADD', 11]]) {
+    const segs = [[Math.max(c0 - 0.5, RAIL_FROM - 0.5), Math.min(c1 + 0.5, RAIL_CUT - 0.4)], [Math.max(c0 - 0.5, RAIL_CUT + 0.4), Math.min(c1 + 0.5, RAIL_TO + 0.5)]];
+    for (const [a, b] of segs) if (b > a) el('line', { x1: x(a), y1: Y[r] + dy, x2: x(b), y2: Y[r] + dy, stroke: col, 'stroke-width': 1.5 }, svg);
+  }
+  if (RAIL_CUT > c0 && RAIL_CUT < c1) el('text', { x: x(RAIL_CUT), y: Y.num, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10, fill: '#A32D2D' }, svg, 'corte');
+  el('text', { x: 18, y: Y['+'], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 15, 'font-weight': 600, fill: '#A32D2D' }, svg, '+');
+  el('text', { x: 18, y: Y['-'], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 15, 'font-weight': 600, fill: '#185FA5' }, svg, '–');
+  for (let n = 1; n <= RAILS.length; n++) {
+    const u = railU(n);
+    if (u < c0 - 0.5 || u > c1 + 0.5) continue;
+    for (const r of ['+', '-']) el('circle', { cx: x(u), cy: Y[r], r: small ? 1.6 : 2.3, fill: '#9A978F' }, svg);
+  }
+
+  // furos, colunas destacadas, letras
+  const keyCols = new Set();
+  parts.forEach(([, ends]) => ends.forEach((e) => { if (e.c) keyCols.add(e.c); }));
+  for (const band of opts.bands || []) {
+    el('rect', { x: x(band.c0) - P / 2 + 1, y: Y.A - 14, width: (band.c1 - band.c0 + 1) * P - 2, height: Y.J - Y.A + 28, rx: 5, fill: band.color, opacity: 0.13 }, svg);
+    el('text', { x: (x(band.c0) + x(band.c1)) / 2, y: Y.cols + 6, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10.5, 'font-weight': 700, fill: '#2C2C2A' }, svg, band.label);
+  }
+  for (let c = c0; c <= c1; c++) {
+    if (!small && keyCols.has(c)) {
+      el('rect', { x: x(c) - P / 2 + 1, y: Y.A - 13, width: P - 2, height: Y.E - Y.A + 26, rx: 4, fill: '#EFEDE6' }, svg);
+      el('rect', { x: x(c) - P / 2 + 1, y: Y.F - 13, width: P - 2, height: Y.J - Y.F + 26, rx: 4, fill: '#EFEDE6' }, svg);
+    }
+    for (const r of [...ROWS_T, ...ROWS_B]) el('circle', { cx: x(c), cy: Y[r], r: small ? 1.6 : 2.3, fill: '#9A978F' }, svg);
+    const big = keyCols.has(c), five = lab(c) % 5 === 0;
+    if (!small && (big || five || c === c0 || c === c1)) el('text', { x: x(c), y: Y.cols, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': big ? 12 : 10.5, 'font-weight': big ? 700 : 400, fill: big ? '#2C2C2A' : '#9A978F' }, svg, lab(c));
+    if (small && (five || lab(c) === 1)) el('text', { x: x(c), y: Y.cols - 12, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 9, fill: '#9A978F' }, svg, lab(c));
+  }
+  for (const r of [...ROWS_T, ...ROWS_B]) el('text', { x: 18, y: Y[r], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': small ? 9 : 12, fill: '#2C2C2A' }, svg, r);
+
+  // posições dos furos de trilho (cada peça num furo seu)
+  const taken = { '+': new Set(), '-': new Set() };
+  parts.forEach(([, ends]) => ends.forEach((e) => {
+    if (e.rail && !e.n) { e.n = railHole(e.near, taken[e.rail]); taken[e.rail].add(e.n); }
+  }));
+  const pt = (e) => e.c ? [x(e.c), Y[e.r]] : [x(railU(e.n)), Y[e.rail]];
+
+  // ligações (linha entre as pontas) e borne
+  parts.forEach(([, ends]) => {
+    if (ends.length === 2) {
+      const k = kindOf(ends[0].t);
+      const [x1, y1] = pt(ends[0]), [x2, y2] = pt(ends[1]);
+      if (k === 'B') {
+        el('rect', { x: x1 - P * 0.55, y: y1 - 15, width: x2 - x1 + P * 1.1, height: 30, rx: 5, fill: '#2F7FC1', opacity: 0.85 }, svg);
+      } else {
+        el('line', { x1, y1, x2, y2, stroke: LINE[k], 'stroke-width': small ? 2 : 3, 'stroke-linecap': 'round', opacity: 0.75 }, svg);
+      }
+    }
+  });
+  // etiquetas
+  if (!small) parts.forEach(([, ends]) => ends.forEach((e) => {
+    const [cx, cy] = pt(e);
+    const [fill, stroke, ink] = PILL[kindOf(e.t)];
+    const w = e.t.length > 2 ? 32 : 26;
+    el('rect', { x: cx - w / 2, y: cy - 9, width: w, height: 18, rx: 4, fill, stroke, 'stroke-width': 1 }, svg);
+    el('text', { x: cx, y: cy, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 600, fill: ink }, svg, e.t);
+  }));
+  return svg;
+}
+
+function posText(e) {
+  if (e.c) return `${lab(e.c)}${e.r}`;
+  if (e.txt) return e.txt;
+  return `trilho ${e.rail === '-' ? '–' : '+'}, em cima da coluna ${lab(Math.round(e.n ? railU(e.n) : e.near))}`;
+}
+
+// ---------- página ----------
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem('badrums-proto2') || '{}'); } catch { return {}; } },
+  set(v) { try { localStorage.setItem('badrums-proto2', JSON.stringify(v)); } catch {} },
+};
+let checks = store.get();
+const cards = document.getElementById('cards'), nav = document.getElementById('nav');
+const sections = [];
+
+function addCard(id, title, sub, svg, rows, extra, wide) {
+  const card = document.createElement('section');
+  card.className = 'card'; card.id = id;
+  card.innerHTML = `<div class="head"><h2>${title}</h2><span class="count"></span></div><p class="meta">${sub}</p>`;
+  if (svg) { const b = document.createElement('div'); b.className = 'board' + (wide ? ' wide' : ''); b.appendChild(svg); card.appendChild(b); }
+  if (rows) {
+    const table = document.createElement('table');
+    table.innerHTML = `<thead><tr><th></th>${rows.head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>`;
+    const tb = document.createElement('tbody');
+    rows.items.forEach((cols, i) => {
+      const key = `${id}:${i}`;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><input type="checkbox" aria-label="conferido"></td>${cols.map((c) => `<td>${c}</td>`).join('')}`;
+      const cb = tr.querySelector('input');
+      cb.checked = !!checks[key]; tr.classList.toggle('checked', cb.checked);
+      cb.addEventListener('change', () => { checks[key] = cb.checked; store.set(checks); tr.classList.toggle('checked', cb.checked); update(); });
+      tb.appendChild(tr);
+    });
+    table.appendChild(tb); card.appendChild(table);
+  }
+  if (extra) card.insertAdjacentHTML('beforeend', extra);
+  cards.appendChild(card);
+  const a = document.createElement('a'); a.href = `#${id}`; nav.appendChild(a);
+  sections.push({ id, title: title.replace(/<[^>]+>/g, ''), card, a, n: rows ? rows.items.length : 0 });
+}
+
+function update() {
+  for (const s of sections) {
+    let done = 0;
+    for (let i = 0; i < s.n; i++) if (checks[`${s.id}:${i}`]) done++;
+    const c = s.card.querySelector('.head .count');
+    c.textContent = s.n ? `${done}/${s.n} conferidos` : ''; c.classList.toggle('done', s.n && done === s.n);
+    s.a.innerHTML = `${s.title.split(' ·')[0]}${s.n ? `<span class="count">${done}/${s.n}</span>` : ''}`; s.a.classList.toggle('done', s.n && done === s.n);
+  }
+}
+
+// 1) Visão geral
+const allParts = [];
+const CH_PARTS = Object.fromEntries(CH.map((ch) => [ch.id, channelParts(ch)]));
+const POWER = [
+  ['<b>1</b> · fio do <b>5V</b> do Arduino até o trilho + (metade esquerda)', [{ rail: '+', near: 3, t: '5V' }], 'fio flexível (dupont)'],
+  ['<b>2</b> · fio do <b>GND</b> do Arduino até o trilho – (metade esquerda)', [{ rail: '-', near: 5, t: 'GND' }], 'fio flexível (dupont)'],
+  ['<b>3</b> · outro fio de <b>GND</b> do Arduino até o trilho – (metade direita)', [{ rail: '-', near: 34, t: 'GND' }], 'fio flexível (dupont)'],
+  ['<b>4</b> · jumper curto no trilho + atravessando o meio', [{ rail: '+', near: 29, t: 'E+' }, { rail: '+', near: 33, t: 'E+' }], 'o que alcançar (10 a 12 mm)'],
+  ['<b>5</b> · jumper curto no trilho – atravessando o meio', [{ rail: '-', near: 29, t: 'E–' }, { rail: '-', near: 33, t: 'E–' }], 'o que alcançar (10 a 12 mm)'],
+];
+allParts.push(...POWER);                                    // energia primeiro: os pads desviam dos furos dela
+for (const ch of CH) allParts.push(...CH_PARTS[ch.id]);
+const bands = CH.map((ch) => ({ c0: ch.c, c1: ch.c + 3, color: ch.color, label: `${ch.name} ${ch.pin}` }));
+addCard('geral', 'Visão geral <span style="color:var(--muted);font-weight:400">· a protoboard inteira</span>',
+  `Cada faixa colorida é um pad. Da esquerda para a direita: Crash, Chimbal, Caixa e Tom 1 na metade esquerda; Surdo, Tom 2 e Ride na direita. As colunas ${span(31, 34)} ficam livres (é a divisória do trilho), e as ${span(1, 2)} e ${span(62, 63)} não têm trilho.`,
+  drawBoard(1, 63, allParts, { P: 14, bands, label: 'Protoboard inteira' }), null,
+  `<div class="legend"><span><i style="background:#2F7FC1;border-color:#185FA5"></i>borne do cabo P10</span><span><i style="background:#0F6E56;border-color:#0F6E56"></i>jumper do kit</span><span><i style="background:#B5651D;border-color:#B5651D"></i>resistor</span><span><i style="background:#534AB7;border-color:#534AB7"></i>diodo</span></div>
+   <h3>Ordem de montagem</h3>
+   <ol class="steps">
+     <li><b>USB desligado.</b> Tire tudo da protoboard (componentes e fios). Separe 7 bornes, 7 resistores de 1 MΩ, 7 de 10 kΩ e 14 diodos.</li>
+     <li>Monte <b>Terra e 5V</b> (cartão abaixo). É o que alimenta todos os pads.</li>
+     <li>Monte <b>um pad por vez</b>, na ordem dos cartões. Todos são iguais: só muda a coluna.</li>
+     <li>Encurte as pernas dos resistores e diodos para ficarem rentes à protoboard (sem perna comprida em pé).</li>
+     <li>Ligue o USB e me avise: eu meço o repouso de cada entrada (tem que ficar perto de 2 a 5) e configuro qual entrada é qual pad e os pedais.</li>
+   </ol>`, true);
+
+// 2) Terra e 5V: desenho simples (3 fios do Arduino e 2 jumpers curtos)
+const powerParts = POWER;
+function powerSvg() {
+  const box = document.createElement('div');
+  box.innerHTML = `<svg viewBox="0 0 680 420" width="680" height="420" role="img" aria-label="Terra e 5V: 3 fios do Arduino e 2 jumpers curtos" font-family="Segoe UI, Arial, sans-serif"><rect x="0" y="0" width="680" height="420" rx="16" fill="#F7F5EF"/><rect x="30" y="30" width="620" height="110" rx="10" fill="#FFFFFF" stroke="#C9C6BC" stroke-width="2"/><text x="340" y="22" text-anchor="middle" font-size="13" fill="#666">parte de cima da protoboard (os 2 trilhos)</text><line x1="60" y1="58" x2="318" y2="58" stroke="#D62828" stroke-width="3"/><line x1="362" y1="58" x2="620" y2="58" stroke="#D62828" stroke-width="3"/><line x1="60" y1="112" x2="318" y2="112" stroke="#1F6FB2" stroke-width="3"/><line x1="362" y1="112" x2="620" y2="112" stroke="#1F6FB2" stroke-width="3"/><text x="46" y="80" text-anchor="middle" font-size="18" font-weight="600" fill="#D62828">+</text><text x="46" y="98" text-anchor="middle" font-size="18" font-weight="600" fill="#1F6FB2">–</text><g id="pd-holes" fill="#C9C6BC"></g><text x="340" y="128" text-anchor="middle" font-size="12" fill="#8A877E">meio</text><path d="M300 74 C 315 48, 365 48, 380 74" fill="none" stroke="#0F6E56" stroke-width="5" stroke-linecap="round"/><path d="M300 96 C 315 122, 365 122, 380 96" fill="none" stroke="#0F6E56" stroke-width="5" stroke-linecap="round"/><rect x="70" y="240" width="230" height="130" rx="12" fill="#0E7C86"/><text x="185" y="322" text-anchor="middle" font-size="16" font-weight="600" fill="#FFFFFF">Arduino Leonardo</text><rect x="110" y="250" width="150" height="24" rx="4" fill="#1A1A18"/><rect x="124" y="256" width="12" height="12" fill="#D62828"/><rect x="164" y="256" width="12" height="12" fill="#1F6FB2"/><rect x="204" y="256" width="12" height="12" fill="#1F6FB2"/><text x="130" y="292" text-anchor="middle" font-size="13" font-weight="600" fill="#FFFFFF">5V</text><text x="170" y="292" text-anchor="middle" font-size="13" font-weight="600" fill="#FFFFFF">GND</text><text x="210" y="292" text-anchor="middle" font-size="13" font-weight="600" fill="#FFFFFF">GND</text><path d="M130 256 C 120 200, 70 160, 70 78" fill="none" stroke="#D62828" stroke-width="5" stroke-linecap="round"/><path d="M170 256 C 160 200, 110 160, 90 100" fill="none" stroke="#1F6FB2" stroke-width="5" stroke-linecap="round"/><path d="M210 256 C 260 210, 390 190, 400 100" fill="none" stroke="#1F6FB2" stroke-width="5" stroke-linecap="round"/><g font-weight="600" font-size="14" text-anchor="middle"><circle cx="52" cy="180" r="14" fill="#D62828"/><text x="52" y="185" fill="#FFFFFF">1</text><circle cx="146" cy="190" r="14" fill="#1F6FB2"/><text x="146" y="195" fill="#FFFFFF">2</text><circle cx="350" cy="196" r="14" fill="#1F6FB2"/><text x="350" y="201" fill="#FFFFFF">3</text><circle cx="340" cy="40" r="13" fill="#0F6E56"/><text x="340" y="45" fill="#FFFFFF">4</text><circle cx="404" cy="132" r="13" fill="#0F6E56"/><text x="404" y="137" fill="#FFFFFF">5</text></g><g font-size="13" fill="#2B2B2B"><text x="340" y="262">1 · 5V do Arduino → trilho + (esquerda)</text><text x="340" y="284">2 · GND do Arduino → trilho – (esquerda)</text><text x="340" y="306">3 · outro GND → trilho – (direita)</text><text x="340" y="328">4 · jumper curto no + atravessando o meio</text><text x="340" y="350">5 · jumper curto no – atravessando o meio</text></g></svg>`;
+  const svg = box.firstElementChild, holes = svg.querySelector('#pd-holes');
+  for (const y of [74, 96]) for (const xs of [[70, 90, 110, 130, 150, 190, 210, 230, 250, 270, 300], [380, 400, 420, 440, 460, 500, 520, 540, 560, 580, 610]])
+    for (const cx of xs) el('circle', { cx, cy: y, r: 4 }, holes);
+  return svg;
+}
+addCard('energia', 'Terra e 5V <span style="color:var(--muted);font-weight:400">· primeiro de tudo</span>',
+  'O Arduino alimenta os 2 trilhos de cima e os jumpers 4 e 5 ligam a metade esquerda à direita (em muitas protoboards o trilho é dividido no meio por dentro; se o seu não for, eles só não fazem diferença). Fio vermelho na fileira da linha vermelha (+), azuis na da linha azul (–). Qualquer furo do trilho serve.',
+  powerSvg(),
+  { head: ['Peça', 'Onde', 'Tamanho do kit'], items: powerParts.map(([n, ends], i) => [n, ends.map((e) => `<span class="pos">${posText(e)}</span>`).join(' ↔ '), `<span class="kit">${POWER[i][2]}</span>`]) },
+  '<p class="note">O Leonardo tem 3 pinos GND (todos ligados entre si): use dois deles, um para cada metade. No trilho, qualquer furo da fileira certa serve: o desenho mostra um perto da ponta mais próxima do Arduino.</p>');
+
+// 3) Um cartão por pad
+for (const ch of CH) {
+  const parts = CH_PARTS[ch.id];   // mesmos furos de trilho da visão geral
+  // mostra também os fios de energia que caem nessas colunas (só no desenho; a lista é do pad)
+  const c0 = Math.max(1, ch.c - 2), c1 = ch.c + 6;
+  const near = POWER.filter(([, ends]) => ends.length === 1 && ends.every((e) => { const u = railU(e.n); return u >= c0 - 0.5 && u <= c1 + 0.5; }));
+  const svg = drawBoard(c0, c1, [...parts, ...near], { label: `Gabarito do ${ch.name}` });
+  const items = parts.map(([name, ends, kit]) => [name, ends.map((e) => `<span class="pos">${posText(e)}</span>`).join(' ↔ '), kit ? `<span class="kit">${kit}</span>` : '']);
+  let extra = `<p class="warn">Nunca ligue a coluna da entrada (a do fio do Arduino) no trilho: o sinal iria para o terra e o pad para de funcionar. O terra do cabo sobe da metade de baixo.</p><p class="note"><b>Ordem dentro do pad:</b> borne, os dois jumpers (deitados, rentes), depois o 1 MΩ, o 10 kΩ (ele cruza por cima do jumper do terra, normal), os dois diodos e por último o fio do Arduino.</p><p class="note">As duas faixas dos diodos ficam "para fora do trilho –": diodo B com a faixa no canal (${lab(ch.c + 3)}C), diodo A com a faixa no trilho +. Diodo invertido deixa o sinal fraquinho.</p>`;
+  if (ch.warn) extra += `<p class="warn">${ch.warn}</p>`;
+  addCard(ch.id, `${ch.name} <span style="color:var(--muted);font-weight:400">· colunas ${span(ch.c, ch.c + 3)} · ${ch.pin}${ch.pinNote ? ' (' + ch.pinNote + ')' : ''}</span>`,
+    `Sinal na coluna ${lab(ch.c)}, terra do cabo na ${lab(ch.c + 2)}, entrada do Arduino na ${lab(ch.c + 3)}. A coluna ${lab(ch.c + 1)} fica livre.`,
+    svg, { head: ['Peça', 'Onde', 'Tamanho do kit'], items }, extra);
+}
+
+// 4) Pedais e Leonardo
+addCard('pedais', 'Pedais <span style="color:var(--muted);font-weight:400">· direto no Leonardo</span>',
+  'Os pedais são chaves: os dois fios de cada um vão direto em pinos digitais do Leonardo, sem passar pela protoboard. Depois de ligar, use Kit inteiro > Pedais > Detectar pedais: o painel acha os pinos e o tipo do pedal sozinho.', null,
+  { head: ['Pedal', 'Pinos do Leonardo'], items: [
+    ['Bumbo', '<span class="pos">pinos 2 e 3</span> (um do lado do outro)'],
+    ['Chimbal', '<span class="pos">pinos 0 e 1</span> (um do lado do outro)'],
+  ] });
+
+addCard('leonardo', 'Leonardo <span style="color:var(--muted);font-weight:400">· resumo dos fios</span>',
+  'Conferência final: cada pino do Leonardo e de onde vem o fio.', null,
+  { head: ['Pino', 'Vem de'], items: [
+    ['<span class="pos">GND</span>', 'trilho – (metade esquerda)'],
+    ['<span class="pos">GND</span> (outro)', 'trilho – (metade direita)'],
+    ['<span class="pos">5V</span>', 'trilho + (metade esquerda)'],
+    ...CH.map((ch) => [`<span class="pos">${ch.pin}</span>${ch.pinNote ? ' (' + ch.pinNote + ')' : ''}`, `${ch.name}, furo <span class="pos">${lab(ch.c + 3)}E</span>`]),
+    ['<span class="pos">pinos 2 e 3</span>', 'pedal do bumbo'],
+    ['<span class="pos">pinos 0 e 1</span>', 'pedal do chimbal'],
+  ] },
+  '<p class="note">Um fio de pad no pino errado não estraga nada: o painel tem "Descobrir em qual entrada está o pad" e "O que cada P10 toca" para acertar.</p>');
+
+update();
+const dirSel = document.getElementById('numDir');
+dirSel.value = DIR;
+dirSel.addEventListener('change', () => { try { localStorage.setItem('badrums-proto2-dir', dirSel.value); } catch {} location.reload(); });
+document.getElementById('reset').addEventListener('click', () => { checks = {}; store.set(checks); document.querySelectorAll('tbody input').forEach((cb) => { cb.checked = false; cb.closest('tr').classList.remove('checked'); }); update(); });
+</script>
+</body>
+</html>

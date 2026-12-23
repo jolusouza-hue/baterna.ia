@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>baterna.ia · intro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #2a2a2a; font-family: "Mona Sans", system-ui, sans-serif; color: #eee; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 10px 14px; flex-wrap: wrap; }
+  .bar button { font: inherit; font-weight: 700; padding: 7px 12px; border-radius: 8px; border: 1px solid #555; background: #333; color: #eee; cursor: pointer; }
+  .bar button.on { background: #ff5a1f; border-color: #ff5a1f; color: #111; }
+  #st { margin-left: auto; opacity: .8; font-size: 13px; }
+  .stage { padding: 0 14px 14px; }
+  canvas { width: 100%; max-width: 1280px; display: block; aspect-ratio: 16/9;
+    background: repeating-conic-gradient(#3a3a3a 0 25%, #303030 0 50%) 0 0 / 24px 24px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button data-v="branco">Fundo branco</button>
+  <button data-v="laranja">Fundo laranja</button>
+  <button data-v="escuro">Transparente · texto escuro</button>
+  <button data-v="claro">Transparente · texto claro</button>
+  <button id="play">▶ Tocar com som</button>
+  <button id="exp">Exportar tudo</button>
+  <span id="st"></span>
+</div>
+<div class="stage"><canvas id="c" width="1920" height="1080"></canvas></div>
+<script>
+// Intro do baterna.ia: o tile 5C aparece, as baquetas tocam a caixa (ta · ta · BUM) e o nome entra.
+// Tudo é função do tempo t (segundos): render(t) desenha o quadro exato, para exportar quadro a quadro.
+const W = 1920, H = 1080, FPS = 60, DUR = 4.5;
+const OR = '#ff5a1f', BODY = '#ffb59a', INK = '#111111', CREAM = '#f3f1ec';
+const VARIANTS = {
+  branco:  { bg: '#ffffff', tile: true,  text: INK,    dot: OR },
+  laranja: { bg: OR,        tile: false, text: INK,    dot: '#ffffff' },
+  escuro:  { bg: null,      tile: true,  text: INK,    dot: OR },
+  claro:   { bg: null,      tile: true,  text: CREAM,  dot: OR },
+};
+// batidas: quem bate e quando (o som usa a mesma lista)
+const HITS = [
+  { t: 0.95, l: true,  r: false, big: false, sounds: [[0, 0.55]] },
+  { t: 1.17, l: false, r: true,  big: false, sounds: [[0, 0.65]] },
+  { t: 1.50, l: true,  r: true,  big: true,  sounds: [[0, 0.9], [7, 1.0], [5, 0.7]] },
+];
+const DOT_T = 2.28;   // o ponto do ".ia" cai: um chimbal fechado
+const EXTRA_SOUNDS = [{ t: DOT_T, pad: 'hh_pedal', g: 0.5 }];
+
+const cv = document.getElementById('c'), cx = cv.getContext('2d');
+let V = VARIANTS.branco, vname = 'branco';
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOut = (k) => 1 - Math.pow(1 - k, 3);
+const easeInOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const backOut = (k, s = 1.7) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+// mola amortecida: 0 no impacto, oscila e some
+const spring = (dt, f = 9, d = 7) => (dt < 0 ? 0 : Math.exp(-d * dt) * Math.cos(2 * Math.PI * f * dt));
+
+function rr(x, y, w, h, r) {
+  cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r);
+  cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath();
+}
+
+// altura da baqueta (0 = encostada na pele, 1 = levantada) num instante, para a mão esquerda ou direita
+function stickLift(t, left) {
+  const mine = HITS.filter((h) => (left ? h.l : h.r)).map((h) => h.t);
+  const enter = 0.85;                       // já chegou na pose de "pronto"
+  if (t < enter) return 1;
+  let prev = null, next = null;
+  for (const h of mine) { if (h <= t) prev = h; else if (next === null) next = h; }
+  if (next !== null) {
+    const fall = 0.11;                      // desce acelerando até a pele
+    if (t > next - fall) return Math.pow((next - t) / fall, 2);
+  }
+  if (prev !== null) {                      // quica de volta e fica
+    const up = prog(t, prev, prev + 0.16);
+    const rest = next === null ? 0.35 : 1;   // depois da última, descansa mais baixo
+    return lerp(0, rest, easeOut(up));
+  }
+  return 1;
+}
+
+function hitEnergy(t) {   // soma das molas das batidas (para amassar a caixa)
+  let e = 0;
+  for (const h of HITS) { const dt = t - h.t; if (dt >= 0 && dt < 1.2) e += spring(dt, 7, 6) * (h.big ? 1 : 0.45); }
+  return e;
+}
+
+// o símbolo (grid 72 do logo): tile laranja, caixa e baquetas. (0,0) = canto do tile.
+function drawMark(t, s, tileOn) {
+  const k = s / 72;
+  const pop = backOut(prog(t, 0.0, 0.45), 2.2);
+  const pulse = 1 + 0.07 * Math.max(0, spring(t - 1.5, 4, 5)) * (t > 1.5 ? 1 : 0);
+  cx.save();
+  cx.translate(36 * k, 36 * k); cx.scale(pop * pulse, pop * pulse); cx.translate(-36 * k, -36 * k);
+  if (tileOn) { rr(0, 0, 72 * k, 72 * k, 18 * k); cx.fillStyle = OR; cx.fill(); cx.clip(); }   // nada vaza do quadrado
+
+  // anéis do impacto, saindo da pele
+  for (const h of HITS) {
+    const dt = t - h.t;
+    if (dt < 0 || dt > 0.6) continue;
+    const n = h.big ? 3 : 1;
+    for (let i = 0; i < n; i++) {
+      const q = prog(dt, i * 0.06, 0.45 + i * 0.06);
+      if (q <= 0 || q >= 1) continue;
+      const grow = easeOut(q) * (h.big ? 1.25 : 0.75);
+      cx.save();
+      cx.globalAlpha = (1 - q) * 0.9;
+      cx.strokeStyle = '#ffffff'; cx.lineWidth = (h.big ? 2.6 : 2) * k * (1 - q * 0.6);
+      cx.beginPath(); cx.ellipse(36 * k, 48 * k, (24 + 26 * grow) * k, (9 + 9.75 * grow) * k, 0, 0, Math.PI * 2); cx.stroke();
+      cx.restore();
+    }
+  }
+
+  // caixa: sobe do fundo e amassa a cada batida
+  const rise = easeOut(prog(t, 0.12, 0.5));
+  const e0 = hitEnergy(t), squash = e0 > 0 ? e0 : e0 * 0.35;   // amassa forte, estica pouco no rebote
+  cx.save();
+  cx.translate(36 * k, 56 * k);
+  cx.scale(1 + 0.05 * squash, 1 - 0.09 * squash);
+  cx.translate(-36 * k, -56 * k);
+  cx.translate(0, (1 - rise) * 30 * k);
+  cx.globalAlpha = clamp(rise * 1.5);
+  cx.fillStyle = BODY;
+  cx.beginPath(); cx.moveTo(12 * k, 48 * k); cx.lineTo(12 * k, 56 * k);
+  cx.ellipse(36 * k, 56 * k, 24 * k, 9 * k, 0, Math.PI, 0, true);
+  cx.lineTo(60 * k, 48 * k); cx.closePath(); cx.fill();
+  cx.fillStyle = '#ffffff';
+  cx.beginPath(); cx.ellipse(36 * k, 48 * k, 24 * k, 9 * k, 0, 0, Math.PI * 2); cx.fill();
+  // brilho na pele no instante da batida
+  for (const h of HITS) {
+    const dt = t - h.t;
+    if (dt < 0 || dt > 0.25) continue;
+    cx.save(); cx.globalAlpha = (1 - dt / 0.25) * (h.big ? 0.55 : 0.35); cx.fillStyle = OR;
+    cx.beginPath(); cx.ellipse(36 * k, 48 * k, 9 * k * (1 + dt * 4), 3.4 * k * (1 + dt * 4), 0, 0, Math.PI * 2); cx.fill(); cx.restore();
+  }
+  cx.restore();
+
+  // baquetas: caem girando, depois tocam
+  const sticks = [{ a: [20, 10], b: [33, 45], left: true }, { a: [52, 10], b: [39, 45], left: false }];
+  for (const st of sticks) {
+    const enterK = prog(t, 0.3 + (st.left ? 0 : 0.07), 0.85 + (st.left ? 0 : 0.07));
+    const e = backOut(enterK, 1.3);
+    const lift = stickLift(t, st.left);
+    const side = st.left ? -1 : 1;
+    const dy = -lift * 9 - (1 - e) * 80;               // levanta / vem de cima
+    const dx = side * (lift * 2.5 + (1 - e) * 26);
+    const rot = side * (lift * 0.16 + (1 - e) * 1.6);  // gira um pouco para fora
+    const [ax, ay] = st.a, [bx, by] = st.b;
+    const px = (ax + bx) / 2, py = (ay + by) / 2;
+    cx.save();
+    cx.globalAlpha = clamp(enterK * 3);
+    cx.translate((px + dx) * k, (py + dy) * k); cx.rotate(rot); cx.translate(-px * k, -py * k);
+    cx.strokeStyle = INK; cx.lineCap = 'round'; cx.lineWidth = 4.5 * k;
+    cx.beginPath(); cx.moveTo(ax * k, ay * k); cx.lineTo(bx * k, by * k); cx.stroke();
+    cx.restore();
+  }
+
+  // risquinhos de impacto em volta (só na batida forte)
+  const big = HITS.find((h) => h.big), dtb = t - big.t;
+  if (dtb >= 0 && dtb < 0.32) {
+    const q = dtb / 0.32;
+    cx.save(); cx.strokeStyle = tileOn ? '#ffffff' : INK; cx.lineCap = 'round'; cx.lineWidth = 2.6 * k; cx.globalAlpha = 1 - q;
+    for (let i = 0; i < 7; i++) {
+      const ang = Math.PI + (i / 6) * Math.PI;
+      const r0 = (27 + q * 10) * k, r1 = (33 + q * 16) * k;
+      cx.beginPath();
+      cx.moveTo(36 * k + Math.cos(ang) * r0, 48 * k + Math.sin(ang) * r0 * 0.55);
+      cx.lineTo(36 * k + Math.cos(ang) * r1, 48 * k + Math.sin(ang) * r1 * 0.55);
+      cx.stroke();
+    }
+    cx.restore();
+  }
+  cx.restore();
+}
+
+const FONT = (px) => `800 ${px}px "Mona Sans"`;
+const TILE = 300, GAP = 58, FS = 210;
+
+function render(t) {
+  cx.clearRect(0, 0, W, H);
+  if (V.bg) { cx.fillStyle = V.bg; cx.fillRect(0, 0, W, H); }
+  // texto: medir para centralizar o conjunto final (tile + nome)
+  cx.font = FONT(FS);
+  const parts = [['baterna', V.text], ['.', V.dot], ['ia', V.text]];
+  const letters = [];
+  let tw = 0;
+  for (const [str, col] of parts) for (const ch of str) { const w = cx.measureText(ch).width; letters.push({ ch, col, x: tw, w }); tw += w; }
+  // kerning simples: medir a palavra inteira e espalhar a diferença
+  const whole = cx.measureText('baterna.ia').width, fix = (whole - tw) / (letters.length - 1 || 1);
+  letters.forEach((l, i) => { l.x += fix * i; });
+  tw = whole;
+  const pad = V.tile ? 0 : TILE * 12 / 72;   // sem o quadrado, a caixa ocupa só o miolo: aproxima o nome
+  const groupW = TILE - 2 * pad + GAP + tw;
+  const xEnd = (W - groupW) / 2 - pad, xStart = (W - TILE) / 2;
+  const slide = easeInOut(prog(t, 1.62, 2.12));
+  const tileX = lerp(xStart, xEnd, slide), tileY = (H - TILE) / 2;
+
+  cx.save(); cx.translate(tileX, tileY); drawMark(t, TILE, V.tile); cx.restore();
+
+  // nome: cada letra sobe de trás de uma "janela" na linha de base, uma depois da outra
+  const tx = xEnd + TILE - pad + GAP, base = H / 2 + FS * 0.36;
+  cx.save();
+  cx.beginPath(); cx.rect(tx - 20, H / 2 - FS * 0.75, tw + 60, FS * 1.25); cx.clip();
+  letters.forEach((l, i) => {
+    const isDot = l.ch === '.';
+    const t0 = isDot ? DOT_T - 0.2 : 1.78 + i * 0.045;
+    const q = prog(t, t0, t0 + (isDot ? 0.2 : 0.42));
+    if (q <= 0) return;
+    cx.fillStyle = l.col;
+    cx.font = FONT(FS);
+    if (isDot) {   // o ponto cai de cima e quica
+      const y = q < 1 ? lerp(-FS * 0.7, 0, q * q) : -Math.abs(spring(t - DOT_T, 3, 9)) * FS * 0.12;
+      cx.fillText(l.ch, tx + l.x, base + y);
+      return;
+    }
+    const y = (1 - backOut(q, 1.4)) * FS * 0.95;
+    cx.globalAlpha = clamp(q * 2.5);
+    cx.fillText(l.ch, tx + l.x, base + y);
+    cx.globalAlpha = 1;
+  });
+  cx.restore();
+}
+
+// ---------- prévia ----------
+let raf = 0, t0 = 0, ac = null, bufs = {};
+function setV(n) {
+  vname = n; V = VARIANTS[n];
+  document.querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === n));
+  if (!raf) render(DUR);
+}
+document.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => setV(b.dataset.v)));
+async function loadSounds() {
+  ac = ac || new AudioContext();
+  const names = new Set(EXTRA_SOUNDS.map((s) => s.pad));
+  HITS.forEach((h) => h.sounds.forEach(([p]) => names.add(p)));
+  await Promise.all([...names].map(async (n) => {
+    if (bufs[n]) return;
+    bufs[n] = await ac.decodeAudioData(await (await fetch(`/som/${n}.wav`)).arrayBuffer());
+  }));
+}
+function schedule(at) {
+  const play = (n, g, when) => { const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = bufs[n]; v.gain.value = g; s.connect(v).connect(ac.destination); s.start(at + when); };
+  HITS.forEach((h) => h.sounds.forEach(([p, g]) => play(p, g, h.t)));
+  EXTRA_SOUNDS.forEach((s) => play(s.pad, s.g, s.t));
+}
+document.getElementById('play').onclick = async () => {
+  await loadSounds(); await ac.resume();
+  cancelAnimationFrame(raf);
+  const at = ac.currentTime + 0.05; schedule(at);
+  const loop = () => { const t = ac.currentTime - at; render(Math.max(0, t)); raf = t < DUR ? requestAnimationFrame(loop) : 0; };
+  loop();
+};
+
+// ---------- exportar: manda os quadros para o servir.py, que monta os vídeos com o ffmpeg ----------
+const st = document.getElementById('st');
+async function exportVariant(n) {
+  setV(n);
+  const frames = Math.round(DUR * FPS);
+  for (let i = 0; i < frames; i++) {
+    render(i / FPS);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    await fetch(`/quadro?v=${n}&i=${i}`, { method: 'POST', body: blob });
+    if (i % 15 === 0) st.textContent = `${n}: quadro ${i + 1}/${frames}`;
+  }
+  st.textContent = `${n}: montando o vídeo…`;
+  const sounds = [];
+  HITS.forEach((h) => h.sounds.forEach(([p, g]) => sounds.push({ t: h.t, pad: String(p), g })));
+  EXTRA_SOUNDS.forEach((s) => sounds.push({ t: s.t, pad: s.pad, g: s.g }));
+  return (await fetch('/montar', { method: 'POST', body: JSON.stringify({ v: n, fps: FPS, dur: DUR, alpha: !VARIANTS[n].bg, sounds }) })).json();
+}
+async function exportAll() {
+  const out = [];
+  for (const n of Object.keys(VARIANTS)) out.push(await exportVariant(n));
+  st.textContent = 'pronto ✔';
+  return out;
+}
+document.getElementById('exp').onclick = exportAll;
+window.exportAll = exportAll; window.render = render; window.setV = setV;
+
+document.fonts.load(FONT(FS)).then(() => { setV('branco'); render(DUR); });
+</script>
+</body>
+</html>

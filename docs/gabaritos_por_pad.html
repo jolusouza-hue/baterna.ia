@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gabaritos por pad</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --line: #dcd9d0; --text: #23231f; --muted: #6b6a64;
+    --ok: #0f6e56; --accent: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121315; --panel: #1b1d20; --line: #33373c; --text: #dde0e4; --muted: #8d939b;
+      --ok: #3fbf94; --accent: #ff8a3d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121315; --panel: #1b1d20; --line: #33373c; --text: #dde0e4; --muted: #8d939b;
+    --ok: #3fbf94; --accent: #ff8a3d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--text);
+         font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0; }
+  p { margin: 0 0 8px; }
+  .sub { color: var(--muted); margin-bottom: 16px; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+  nav a { color: var(--text); text-decoration: none; border: 1px solid var(--line); background: var(--panel);
+          border-radius: 999px; padding: 3px 12px; font-size: 13px; }
+  nav a .count { color: var(--muted); margin-left: 4px; }
+  nav a.done { border-color: var(--ok); color: var(--ok); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+          padding: 16px; margin-bottom: 20px; break-inside: avoid; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  .head .count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .head .count.done { color: var(--ok); font-weight: 600; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  .board { overflow-x: auto; margin: 0 -4px 12px; }
+  .board svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 6px;
+       border-bottom: 1px solid var(--line); }
+  td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.checked td:not(:first-child) { color: var(--muted); text-decoration: line-through; }
+  td:first-child { width: 28px; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--ok); margin: 2px 0 0; }
+  code, .pos { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+  .pos { font-weight: 600; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 16px 0 4px; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .note b { color: var(--text); }
+  .warn { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 10px 0 0; font-size: 13px; }
+  .tools { display: flex; gap: 8px; margin-bottom: 16px; }
+  button { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+           border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  @media print {
+    body { background: #fff; color: #000; padding: 0; }
+    nav, .tools { display: none; }
+    .card { border-color: #bbb; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gabaritos por pad</h1>
+  <p class="sub">Um desenho por canal e um para as ligações do Leonardo, tirados de <code>docs/montagem.md</code>.
+    Os trilhos ficam em cima (+ vermelho, – azul), as letras vão de A a E (a A é a mais perto dos trilhos) e as colunas crescem para a direita.
+    Marque cada item conforme for conferindo; as marcações ficam salvas neste navegador.</p>
+  <nav id="nav"></nav>
+  <div class="tools"><button id="reset" type="button">Limpar marcações</button><button type="button" onclick="print()">Imprimir</button></div>
+  <div id="cards"></div>
+</main>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+
+// Cores das etiquetas (mesmas dos gabaritos antigos)
+const PILL = {
+  Vm:  ['#FCEBEB', '#A32D2D', '#791F1F'],
+  Pr:  ['#F1EFE8', '#5F5E5A', '#2C2C2A'],
+  R:   ['#FAEEDA', '#854F0B', '#633806'],
+  D:   ['#EEEDFE', '#534AB7', '#3C3489'],
+  J:   ['#E1F5EE', '#0F6E56', '#085041'],
+};
+const pillKind = (t) => t === 'Vm' ? 'Vm' : t === 'Pr' ? 'Pr' : (t === '1M' || t === '10k') ? 'R' : (t === 'Ds' || t === 'Dc') ? 'D' : 'J';
+
+// Furo n do trilho contado da ponta direita (furo 1 = último). Grupos de 5 com um vão entre eles.
+// O trilho termina perto da coluna 55; a posição é só para o desenho.
+const railU = (n) => 55.5 - (n - 1) - 0.5 * Math.floor((n - 1) / 5);
+
+// Pontas: {c, r} = coluna/letra; {rail, n} = furo do trilho contado da direita; {rail, near} = qualquer furo perto da coluna
+const PADS = [
+  {
+    id: 'caixa', name: 'Caixa', input: 'A0', cols: [18, 34], railNumbers: false,
+    meta: 'Canal 1, colunas 21 (sinal), 23 (terra), 26 (A0) e 29 (5V). Borne na outra metade, perninhas em 21H e 23H. É o único canal que não usa os trilhos; em compensação, os jumpers 14 e 15 dele alimentam os trilhos de todos os outros canais.',
+    parts: [
+      ['Borne: jumper do vermelho do cabo (21F → 21A)', [{ c: 21, r: 'A', t: 'Bv' }]],
+      ['Borne: jumper do preto do cabo (23F → 23A)', [{ c: 23, r: 'A', t: 'Bp' }]],
+      ['Resistor 1 MΩ', [{ c: 21, r: 'C', t: '1M' }, { c: 23, r: 'B', t: '1M' }]],
+      ['Resistor 10 kΩ', [{ c: 21, r: 'E', t: '10k' }, { c: 26, r: 'E', t: '10k' }]],
+      ['Diodo B (faixa / sem faixa)', [{ c: 26, r: 'B', t: 'Dc' }, { c: 23, r: 'C', t: 'Ds' }]],
+      ['Diodo A (faixa / sem faixa)', [{ c: 29, r: 'A', t: 'Dc' }, { c: 26, r: 'C', t: 'Ds' }]],
+      ['Jumper → A0 do Leonardo', [{ c: 26, r: 'A', t: 'A0' }]],
+      ['Jumper azul → GND do Leonardo', [{ c: 23, r: 'D', t: 'GND' }]],
+      ['Jumper branco → 5V do Leonardo', [{ c: 29, r: 'B', t: '5V' }]],
+      ['Jumper 14: GND para o trilho –', [{ c: 23, r: 'E', t: 'J–' }, { rail: '-', near: 32, t: 'J–', txt: 'trilho –, entre as colunas 31 e 33' }]],
+      ['Jumper 15: 5V para o trilho +', [{ c: 29, r: 'C', t: 'J+' }, { rail: '+', near: 32, t: 'J+', txt: 'trilho +, entre as colunas 31 e 33' }]],
+    ],
+    tests: [
+      'Trilho – ↔ 23D: tem que apitar.',
+      'Trilho + ↔ 29B: tem que apitar.',
+      'Trilho – ↔ trilho +: não pode apitar (em Ω, escala 2000k, centenas de kΩ ou mais).',
+    ],
+  },
+  {
+    id: 'tom1', name: 'Tom 1', input: 'A3', cols: [32, 42], railNumbers: false,
+    meta: 'Canal 2, colunas 36 (sinal) e 39 (entrada). Ligado no A3, porque o pino A1 deste Leonardo tem mau contato (o firmware lê o Tom 1 no A3 e o Surdo, desligado, no A1). Usa os trilhos, que recebem GND e 5V pelos jumpers 14 e 15 da Caixa.',
+    parts: [
+      ['Borne (perninhas em 36H e 38H): jumper do vermelho 36F → 36A', [{ c: 36, r: 'A', t: 'Bv' }]],
+      ['Borne: jumper do preto 38F → trilho –', [{ rail: '-', near: 37, t: 'Bp', txt: 'trilho –' }]],
+      ['Resistor 1 MΩ', [{ c: 36, r: 'C', t: '1M' }, { rail: '-', near: 36, t: '1M', txt: 'trilho –' }]],
+      ['Resistor 10 kΩ', [{ c: 36, r: 'D', t: '10k' }, { c: 39, r: 'D', t: '10k' }]],
+      ['Diodo B (faixa / sem faixa)', [{ c: 39, r: 'B', t: 'Dc' }, { rail: '-', near: 40, t: 'Ds', txt: 'trilho –' }]],
+      ['Diodo A (sem faixa / faixa)', [{ c: 39, r: 'C', t: 'Ds' }, { rail: '+', near: 41, t: 'Dc', txt: 'trilho +' }]],
+      ['Jumper → A3 do Leonardo (o A1 tem mau contato)', [{ c: 39, r: 'A', t: 'A3' }]],
+    ],
+    tests: [
+      'Fio preto, 1 MΩ e diodo B (sem faixa) na fileira – ; diodo A (faixa) na fileira +.',
+      'Trilho – perto da coluna 35 ↔ 23D (GND da Caixa): tem que apitar.',
+    ],
+    note: 'O guia não tem número de furo para o Tom 1: no trilho, qualquer furo livre da fileira certa serve. No desenho eles estão perto das colunas 33 a 40.',
+  },
+  {
+    id: 'tom2', name: 'Tom 2', input: 'A2', cols: [39, 57], railNumbers: true,
+    meta: 'Colunas 41 e 44. Furos de trilho contados da ponta direita (furo 1 = o último).',
+    parts: [
+      ['Borne (perninhas em 41H e 43H): jumper do vermelho 41F → 41A', [{ c: 41, r: 'A', t: 'Bv' }]],
+      ['Borne: jumper do preto 43F → trilho –', [{ rail: '-', n: 9, t: 'Bp' }]],
+      ['Resistor 1 MΩ', [{ c: 41, r: 'C', t: '1M' }, { rail: '-', n: 15, t: '1M' }]],
+      ['Resistor 10 kΩ', [{ c: 41, r: 'E', t: '10k' }, { c: 44, r: 'E', t: '10k' }]],
+      ['Diodo B (faixa / sem faixa)', [{ c: 44, r: 'B', t: 'Dc' }, { rail: '-', n: 12, t: 'Ds' }]],
+      ['Diodo A (sem faixa / faixa)', [{ c: 44, r: 'C', t: 'Ds' }, { rail: '+', n: 13, t: 'Dc' }]],
+      ['Jumper → A2 do Leonardo', [{ c: 44, r: 'A', t: 'A2' }]],
+    ],
+    tests: [
+      'As duas faixas "para cima": diodo A com a faixa no trilho +, diodo B com a faixa em 44B. No primeiro teste um diodo invertido deixou o sinal fraquinho (picos de 5 a 11).',
+    ],
+  },
+  {
+    id: 'chimbal', name: 'Chimbal', input: 'A4', cols: [49, 57], railNumbers: true,
+    meta: 'Colunas 53 e 56. Furos de trilho contados da ponta direita (furo 1 = o último).',
+    parts: [
+      ['Borne (perninhas em 53H e 55H): jumper do vermelho 53F → 53A', [{ c: 53, r: 'A', t: 'Bv' }]],
+      ['Borne: jumper do preto 55F → trilho –', [{ rail: '-', n: 5, t: 'Bp' }]],
+      ['Resistor 1 MΩ', [{ c: 53, r: 'C', t: '1M' }, { rail: '-', n: 3, t: '1M' }]],
+      ['Resistor 10 kΩ', [{ c: 53, r: 'E', t: '10k' }, { c: 56, r: 'E', t: '10k' }]],
+      ['Diodo B (faixa / sem faixa)', [{ c: 56, r: 'B', t: 'Dc' }, { rail: '-', n: 1, t: 'Ds' }]],
+      ['Diodo A (sem faixa / faixa)', [{ c: 56, r: 'C', t: 'Ds' }, { rail: '+', n: 2, t: 'Dc' }]],
+      ['Jumper → A4 do Leonardo', [{ c: 56, r: 'A', t: 'A4' }]],
+    ],
+    tests: [
+      'Último grupo de furos do trilho – ↔ 23D: tem que apitar.',
+      'Último grupo de furos do trilho + ↔ 29B: tem que apitar.',
+      'Se não apitar, o trilho está cortado no meio: mova o jumper 14 ou 15 da Caixa para um furo de trilho mais perto.',
+    ],
+  },
+  {
+    id: 'crash', name: 'Crash', input: 'A5', cols: [4, 15], railNumbers: false,
+    meta: 'Colunas 8 e 11, na parte livre à esquerda da Caixa. Mesmo padrão do Tom 1, usando os trilhos. Os trilhos são cortados no meio: sem as 2 emendas abaixo esta metade fica sem terra e sem 5V e o canal dispara sozinho (e faz os outros dispararem junto).',
+    parts: [
+      ['Emenda do trilho + (jumper branco): furo perto da coluna 14 ↔ furo perto da coluna 33', [{ rail: '+', near: 14, t: 'J+', txt: 'trilho + (14 ↔ 33)' }]],
+      ['Emenda do trilho – (jumper azul): furo perto da coluna 14 ↔ furo perto da coluna 33', [{ rail: '-', near: 14, t: 'J–', txt: 'trilho – (14 ↔ 33)' }]],
+      ['Borne (perninhas em 8H e 10H): jumper do vermelho 8F → 8A', [{ c: 8, r: 'A', t: 'Bv' }]],
+      ['Borne: jumper do preto 10F → trilho –', [{ rail: '-', near: 6, t: 'Bp', txt: 'trilho –' }]],
+      ['Resistor 1 MΩ', [{ c: 8, r: 'C', t: '1M' }, { rail: '-', near: 9, t: '1M', txt: 'trilho –' }]],
+      ['Resistor 10 kΩ', [{ c: 8, r: 'E', t: '10k' }, { c: 11, r: 'E', t: '10k' }]],
+      ['Diodo B (faixa / sem faixa)', [{ c: 11, r: 'B', t: 'Dc' }, { rail: '-', near: 12, t: 'Ds', txt: 'trilho –' }]],
+      ['Diodo A (sem faixa / faixa)', [{ c: 11, r: 'C', t: 'Ds' }, { rail: '+', near: 13, t: 'Dc', txt: 'trilho +' }]],
+      ['Jumper → A5 do Leonardo', [{ c: 11, r: 'A', t: 'A5' }]],
+    ],
+    tests: [
+      'Antes de montar: trilho – perto da coluna 8 ↔ 23D (GND da Caixa) tem que apitar; trilho + perto da coluna 8 ↔ 29B tem que apitar.',
+      'Se não apitar, o trilho é cortado no meio: ponha um jumper ligando o trilho da esquerda ao da direita (– com –, + com +).',
+      'Fio preto, 1 MΩ e diodo B (sem faixa) na fileira – ; diodo A (faixa) na fileira +.',
+    ],
+    note: 'No trilho, qualquer furo livre da fileira certa serve. No desenho eles estão perto das colunas 6 a 13.',
+  },
+];
+
+const ROWS = ['A', 'B', 'C', 'D', 'E'];
+const P = 26, L = 46;
+const Y = { num: 14, '+': 34, '-': 60, A: 104, B: 130, C: 156, D: 182, E: 208, cols: 236 };
+
+const el = (name, attrs, parent, text) => {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+};
+
+function nearestRail(near, taken) {
+  let best = null;
+  for (let n = 1; n <= 54; n++) {
+    if (taken.has(n)) continue;
+    if (best === null || Math.abs(railU(n) - near) < Math.abs(railU(best) - near)) best = n;
+  }
+  return best;
+}
+
+function drawPad(pad) {
+  const [c0, c1] = pad.cols;
+  const x = (u) => L + (u - c0) * P + P / 2;
+  const W = L + (c1 - c0 + 1) * P + 12, H = 252;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'font-family': 'Segoe UI, Arial, sans-serif', role: 'img', 'aria-label': `Gabarito do ${pad.name}` });
+  el('rect', { x: 0, y: 0, width: W, height: H, rx: 8, fill: '#FBFAF6', stroke: '#D9D6CC' }, svg);
+
+  // trilhos
+  const uMin = c0 - 0.5, uMax = Math.min(c1 + 0.5, 56);
+  el('line', { x1: x(uMin), y1: Y['+'] - 11, x2: x(uMax), y2: Y['+'] - 11, stroke: '#E24B4A', 'stroke-width': 1.5 }, svg);
+  el('line', { x1: x(uMin), y1: Y['-'] + 11, x2: x(uMax), y2: Y['-'] + 11, stroke: '#378ADD', 'stroke-width': 1.5 }, svg);
+  el('text', { x: 20, y: Y['+'], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 15, 'font-weight': 600, fill: '#A32D2D' }, svg, '+');
+  el('text', { x: 20, y: Y['-'], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 15, 'font-weight': 600, fill: '#185FA5' }, svg, '–');
+  for (let n = 1; n <= 54; n++) {
+    const u = railU(n);
+    if (u < uMin || u > uMax) continue;
+    for (const r of ['+', '-']) el('circle', { cx: x(u), cy: Y[r], r: 2.3, fill: '#9A978F' }, svg);
+    if (pad.railNumbers) el('text', { x: x(u), y: Y.num, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10, fill: n % 5 === 0 || n === 1 ? '#2C2C2A' : '#9A978F', 'font-weight': n % 5 === 0 || n === 1 ? 600 : 400 }, svg, n);
+  }
+  if (pad.railNumbers) el('text', { x: x(railU(1)) + 12, y: Y.num, 'dominant-baseline': 'central', 'font-size': 10, fill: '#6b6a64' }, svg, '');
+
+  // colunas e letras
+  const keyCols = new Set();
+  pad.parts.forEach(([, ends]) => ends.forEach((e) => { if (e.c) keyCols.add(e.c); }));
+  for (let c = c0; c <= c1; c++) {
+    if (keyCols.has(c)) el('rect', { x: x(c) - P / 2 + 1, y: Y.A - 13, width: P - 2, height: Y.E - Y.A + 26, rx: 4, fill: '#EFEDE6' }, svg);
+    for (const r of ROWS) el('circle', { cx: x(c), cy: Y[r], r: 2.3, fill: '#9A978F' }, svg);
+    const big = keyCols.has(c), five = c % 5 === 0;
+    if (big || five || c === c0 || c === c1) el('text', { x: x(c), y: Y.cols, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': big ? 12 : 10.5, 'font-weight': big ? 700 : 400, fill: big ? '#2C2C2A' : '#9A978F' }, svg, c);
+  }
+  for (const r of ROWS) el('text', { x: 20, y: Y[r], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, fill: '#2C2C2A' }, svg, r);
+
+  // etiquetas
+  const taken = { '+': new Set(), '-': new Set() };
+  pad.parts.forEach(([, ends]) => ends.forEach((e) => {
+    if (e.rail && e.n) taken[e.rail].add(e.n);
+  }));
+  pad.parts.forEach(([, ends]) => ends.forEach((e) => {
+    let cx, cy;
+    if (e.c) { cx = x(e.c); cy = Y[e.r]; }
+    else {
+      if (!e.n) { e.n = nearestRail(e.near, taken[e.rail]); taken[e.rail].add(e.n); e.approx = true; }
+      cx = x(railU(e.n)); cy = Y[e.rail];
+    }
+    const [fill, stroke, ink] = PILL[pillKind(e.t)];
+    const w = e.t.length > 2 ? 30 : 26;
+    el('rect', { x: cx - w / 2, y: cy - 9, width: w, height: 18, rx: 4, fill, stroke, 'stroke-width': 1 }, svg);
+    el('text', { x: cx, y: cy, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 600, fill: ink }, svg, e.t);
+  }));
+  return svg;
+}
+
+function posText(e) {
+  if (e.c) return `${e.c}${e.r}`;
+  if (e.txt) return e.txt;
+  return `trilho ${e.rail === '-' ? '–' : '+'}, furo ${e.n}`;
+}
+
+// ---------- pedal do bumbo ----------
+function drawPedal() {
+  const W = 560, H = 210;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'font-family': 'Segoe UI, Arial, sans-serif', role: 'img', 'aria-label': 'Ligação do pedal do bumbo' });
+  el('rect', { x: 0, y: 0, width: W, height: H, rx: 8, fill: '#FBFAF6', stroke: '#D9D6CC' }, svg);
+  // pedal e plug
+  el('rect', { x: 20, y: 70, width: 90, height: 60, rx: 8, fill: '#2C2C2A' }, svg);
+  el('text', { x: 65, y: 100, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, fill: '#fff' }, svg, 'pedal');
+  el('line', { x1: 110, y1: 100, x2: 160, y2: 100, stroke: '#2C2C2A', 'stroke-width': 3 }, svg);
+  el('rect', { x: 160, y: 88, width: 64, height: 24, rx: 4, fill: '#F1EFE8', stroke: '#5F5E5A' }, svg);
+  el('text', { x: 192, y: 100, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10.5, fill: '#2C2C2A' }, svg, 'P10 → P2');
+  el('line', { x1: 224, y1: 100, x2: 250, y2: 100, stroke: '#2C2C2A', 'stroke-width': 3 }, svg);
+  // conector verde
+  el('rect', { x: 250, y: 40, width: 70, height: 130, rx: 6, fill: '#3A9D5D', stroke: '#1F6B3A' }, svg);
+  el('text', { x: 285, y: 28, 'text-anchor': 'middle', 'font-size': 11, fill: '#2C2C2A' }, svg, 'conector verde');
+  const fy = [60, 90, 120, 150];
+  fy.forEach((y, i) => {
+    el('circle', { cx: 285, cy: y, r: 9, fill: '#C9CCC7', stroke: '#1F6B3A' }, svg);
+    el('text', { x: 285, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 700, fill: '#1F2A22' }, svg, i + 1);
+  });
+  // fios
+  const wire = (y1, y2, color, label) => {
+    el('path', { d: `M 294 ${y1} C 380 ${y1}, 380 ${y2}, 430 ${y2}`, fill: 'none', stroke: color, 'stroke-width': 3 }, svg);
+    el('rect', { x: 430, y: y2 - 12, width: 110, height: 24, rx: 5, fill: '#E1F5EE', stroke: '#0F6E56' }, svg);
+    el('text', { x: 485, y: y2, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, 'font-weight': 600, fill: '#085041' }, svg, label);
+  };
+  wire(60, 70, '#5F5E5A', 'pino 6');
+  wire(150, 140, '#A32D2D', 'pino 2');
+  el('text', { x: 330, y: 105, 'text-anchor': 'start', 'dominant-baseline': 'central', 'font-size': 10.5, fill: '#6b6a64' }, svg, '2 e 3 soltos');
+  el('text', { x: 20, y: 190, 'font-size': 11, fill: '#6b6a64' }, svg, 'Furos 1, 2 e 3 = corpo do plug (ligados entre si). Furo 4 = ponta. Pisar liga o 4 aos outros.');
+  return svg;
+}
+
+// ---------- Leonardo ----------
+// Barras do Leonardo R3 vistas de cima, USB à esquerda
+const TOP = ['SCL', 'SDA', 'AREF', 'GND', '13', '12', '11', '10', '9', '8', null, '7', '6', '5', '4', '3', '2', '1', '0'];
+const BOT = ['NC', 'IOREF', 'RESET', '3.3V', '5V', 'GND', 'GND', 'VIN', null, 'A0', 'A1', 'A2', 'A3', 'A4', 'A5'];
+const LEO = [
+  // [pino, de onde vem, cor do fio, estado]
+  ['GND', 'Caixa 23D (jumper azul)', '#378ADD', 'ok'],
+  ['5V', 'Caixa 29B (jumper branco)', '#B8B6AE', 'ok'],
+  ['A0', 'Caixa 26A', '#E0B020', 'ok'],
+  ['A1', 'Surdo no firmware, mas com mau contato neste Leonardo', null, 'free'],
+  ['A2', 'Tom 2 44A', '#7F77DD', 'ok'],
+  ['A4', 'Chimbal 56A', '#7F77DD', 'ok'],
+  ['7', 'conector verde, furo 1 (pedal do bumbo)', '#5F5E5A', 'ok'],
+  ['2', 'conector verde, furo 4 (pedal do bumbo)', '#A32D2D', 'ok'],
+  ['A3', 'Tom 1 39A', '#7F77DD', 'ok'],
+  ['A5', 'Crash 11A', '#7F77DD', 'ok'],
+  ['4', 'livre: Ride (futuro, = A6)', null, 'free'],
+  ['USB', 'cabo para o PC', null, 'ok'],
+];
+const AVOID = new Set(['0', '1', '6']);
+
+function drawLeonardo() {
+  const W = 620, H = 300, pitch = 25;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'font-family': 'Segoe UI, Arial, sans-serif', role: 'img', 'aria-label': 'Pinos usados no Arduino Leonardo' });
+  el('rect', { x: 0, y: 0, width: W, height: H, rx: 8, fill: '#FBFAF6', stroke: '#D9D6CC' }, svg);
+  el('rect', { x: 50, y: 70, width: 540, height: 160, rx: 10, fill: '#1F6FA8', stroke: '#14507A' }, svg);
+  el('rect', { x: 30, y: 98, width: 52, height: 40, rx: 4, fill: '#C9CCC7', stroke: '#6b6a64' }, svg);
+  el('text', { x: 56, y: 118, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 700, fill: '#2C2C2A' }, svg, 'USB');
+  el('rect', { x: 30, y: 172, width: 44, height: 38, rx: 4, fill: '#2C2C2A' }, svg);
+  el('text', { x: 52, y: 191, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 9, fill: '#bbb' }, svg, 'P4');
+  el('text', { x: 330, y: 150, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 16, 'font-weight': 600, fill: '#DCEBF7', 'letter-spacing': '0.06em' }, svg, 'LEONARDO');
+
+  const used = new Map(LEO.filter((l) => l[3] === 'ok').map((l) => [l[0], l]));
+  const free = new Set(LEO.filter((l) => l[3] === 'free').map((l) => l[0]));
+  let gndDrawn = false;
+  const header = (pins, x0, y, labelAbove) => {
+    pins.forEach((p, i) => {
+      if (p === null) return;
+      const cx = x0 + i * pitch;
+      let l = used.get(p);
+      if (p === 'GND') { if (gndDrawn || labelAbove) l = null; else gndDrawn = true; }
+      const isFree = free.has(p), avoid = AVOID.has(p);
+      el('rect', { x: cx - 9, y: y - 9, width: 18, height: 18, rx: 2, fill: '#1A1A18' }, svg);
+      el('rect', { x: cx - 4, y: y - 4, width: 8, height: 8, fill: l ? l[2] : '#4A4A46', stroke: l ? '#fff' : 'none', 'stroke-width': 1 }, svg);
+      const ty = labelAbove ? y + 22 : y - 22;
+      el('text', { x: cx, y: ty, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': p.length > 3 ? 7.5 : 9.5, 'font-weight': l ? 700 : 400, fill: l ? '#FFFFFF' : isFree ? '#BFE6D6' : avoid ? '#F4B6B6' : '#9CC3E0' }, svg, p);
+      if (l) {
+        const dir = labelAbove ? -1 : 1;
+        el('line', { x1: cx, y1: y + dir * 9, x2: cx, y2: y + dir * 34, stroke: l[2], 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
+      }
+    });
+  };
+  header(TOP, 104, 82, true);
+  header(BOT, 196, 218, false);
+  el('text', { x: 310, y: 22, 'text-anchor': 'middle', 'font-size': 11, fill: '#6b6a64' }, svg, 'barra digital (em cima)');
+  el('text', { x: 310, y: 288, 'text-anchor': 'middle', 'font-size': 11, fill: '#6b6a64' }, svg, 'barra de energia + analógicas (embaixo)');
+  return svg;
+}
+
+// ---------- montagem da página ----------
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem('badrums-check') || '{}'); } catch { return {}; } },
+  set(v) { try { localStorage.setItem('badrums-check', JSON.stringify(v)); } catch {} },
+};
+let checks = store.get();
+const cards = document.getElementById('cards'), nav = document.getElementById('nav');
+const sections = [];
+
+function addCard(id, title, sub, svg, rows, extra) {
+  const card = document.createElement('section');
+  card.className = 'card'; card.id = id;
+  card.innerHTML = `<div class="head"><h2>${title}</h2><span class="count"></span></div><p class="meta">${sub}</p>`;
+  const b = document.createElement('div'); b.className = 'board'; b.appendChild(svg); card.appendChild(b);
+  const table = document.createElement('table');
+  table.innerHTML = `<thead><tr><th></th><th>${rows.head[0]}</th><th>${rows.head[1]}</th></tr></thead>`;
+  const tb = document.createElement('tbody');
+  rows.items.forEach(([a, bTxt], i) => {
+    const key = `${id}:${i}`;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><input type="checkbox" aria-label="conferido"></td><td>${a}</td><td>${bTxt}</td>`;
+    const cb = tr.querySelector('input');
+    cb.checked = !!checks[key]; tr.classList.toggle('checked', cb.checked);
+    cb.addEventListener('change', () => { checks[key] = cb.checked; store.set(checks); tr.classList.toggle('checked', cb.checked); update(); });
+    tb.appendChild(tr);
+  });
+  table.appendChild(tb); card.appendChild(table);
+  if (extra) card.insertAdjacentHTML('beforeend', extra);
+  cards.appendChild(card);
+  const a = document.createElement('a'); a.href = `#${id}`; nav.appendChild(a);
+  sections.push({ id, title, card, a, n: rows.items.length });
+}
+
+function update() {
+  for (const s of sections) {
+    let done = 0;
+    for (let i = 0; i < s.n; i++) if (checks[`${s.id}:${i}`]) done++;
+    const c = s.card.querySelector('.head .count');
+    c.textContent = `${done}/${s.n} conferidos`; c.classList.toggle('done', done === s.n);
+    s.a.innerHTML = `${s.title}<span class="count">${done}/${s.n}</span>`; s.a.classList.toggle('done', done === s.n);
+  }
+}
+
+for (const pad of PADS) {
+  const svg = drawPad(pad); // resolve os furos aproximados antes da tabela
+  const items = pad.parts.map(([name, ends]) => [name, ends.map((e) => `<span class="pos">${posText(e)}</span>`).join(' ↔ ')]);
+  let extra = '<h3>Testes de continuidade (USB desligado)</h3><ul class="note" style="margin:0;padding-left:18px">' + pad.tests.map((t) => `<li>${t}</li>`).join('') + '</ul>';
+  if (pad.note) extra += `<p class="warn">${pad.note}</p>`;
+  addCard(pad.id, `${pad.name} <span style="color:var(--muted);font-weight:400">· ${pad.input}</span>`, pad.meta, svg,
+    { head: ['Peça', 'Onde'], items }, extra);
+}
+
+addCard('bumbo', 'Bumbo (pedal) <span style="color:var(--muted);font-weight:400">· pinos 6 e 2</span>',
+  'Pedal de sustain, plug mono (1 anel preto), normalmente aberto. Não passa pela protoboard.', drawPedal(),
+  { head: ['Ligação', 'Onde'], items: [
+    ['Pedal → adaptador P10 → P2', 'plug no conector verde de 4 parafusos'],
+    ['Conector, furo 1', '<span class="pos">pino 6</span> do Leonardo'],
+    ['Conector, furo 4', '<span class="pos">pino 2</span> do Leonardo'],
+    ['Conector, furos 2 e 3', 'soltos'],
+  ] },
+  '<p class="note">O firmware deixa o pino 2 em LOW (faz o papel de GND) e lê o pino 6 com pull-up (nesta montagem o fio ficou no 6; antes era o 7). Ligar o pedal num GND comum <b>não funcionou</b> no primeiro teste, por isso o pino 2.</p>');
+
+addCard('leonardo', 'Leonardo <span style="color:var(--muted);font-weight:400">· todas as ligações</span>',
+  'Pinos em uso destacados com a cor do fio. Verde claro = livre para os próximos pads; vermelho claro = não usar (0 e 1 são a serial, 6 é o A7 reservado).', drawLeonardo(),
+  { head: ['Pino', 'Vem de'], items: LEO.map(([p, from]) => [`<span class="pos">${/^\d+$/.test(p) ? 'pino ' + p : p}</span>`, from]) },
+  '<p class="note">Qualquer um dos três GND do Leonardo serve (são todos ligados). Confira também que cada jumper sai da coluna certa: um jumper de pad trocado de pino faz o som sair no pad errado.</p>');
+
+update();
+document.getElementById('reset').addEventListener('click', () => { checks = {}; store.set(checks); document.querySelectorAll('tbody input').forEach((cb) => { cb.checked = false; cb.closest('tr').classList.remove('checked'); }); update(); });
+</script>
+</body>
+</html>

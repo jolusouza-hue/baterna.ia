@@ -1,0 +1,16 @@
+# Python 3.12. O instalar.ps1 instala o PyTorch para CPU antes (torch e torchaudio 2.5.1+cpu).
+pyserial==3.5
+numpy==2.5.4
+scipy==1.18.1
+soundfile==0.14.0
+pygame==2.6.1
+pillow==13.0.0
+truststore==0.10.5
+requests==2.34.2
+yt-dlp
+librosa==1.0.1
+matplotlib==3.11.2
+demucs==4.1.0
+# transcrição da bateria das suas músicas (modelos treinados)
+beat-this @ git+https://github.com/CPJKU/beat_this@b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c
+adtof-pytorch @ git+https://github.com/xavriley/ADTOF-pytorch@85c192e78f716ea0b111cc8a5ee4a8f6a3a4f8a9

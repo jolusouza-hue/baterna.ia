@@ -1,0 +1,551 @@
+<title>baterna.ia · Protoboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  /* Layout: placa de frente no topo (rola de lado), lista de peças por pad embaixo, verificação junto de cada pad */
+  :root {
+    --bg: #f3f4f1; --panel: #ffffff; --line: #d8dbd3; --fg: #1f2420; --muted: #646b63;
+    --accent: #1d6b52; --accent-soft: #e2f1ea; --warn: #b4541b; --warn-soft: #fbeadf; --bad: #b42323; --bad-soft: #fbe4e4;
+    --sel: #2563eb;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141715; --panel: #1c201d; --line: #323831; --fg: #e3e7e1; --muted: #949b92;
+      --accent: #4fc79a; --accent-soft: #1d3329; --warn: #f0a060; --warn-soft: #3a2a1d; --bad: #f08080; --bad-soft: #3a1f1f;
+      --sel: #7aa7ff; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141715; --panel: #1c201d; --line: #323831; --fg: #e3e7e1; --muted: #949b92;
+    --accent: #4fc79a; --accent-soft: #1d3329; --warn: #f0a060; --warn-soft: #3a2a1d; --bad: #f08080; --bad-soft: #3a1f1f;
+    --sel: #7aa7ff; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans);
+         padding-block: 20px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  main { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
+  h1 { font-size: 20px; margin: 0; text-wrap: balance; }
+  h2 { font-size: 15px; margin: 0; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; }
+  .save { font-size: 12.5px; color: var(--muted); font-family: var(--mono); }
+  .save.err { color: var(--bad); }
+  .howto { font-size: 13.5px; color: var(--muted); max-width: 75ch; }
+  .howto b { color: var(--fg); font-weight: 600; }
+  .boardwrap { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .hint { font-size: 13px; min-height: 22px; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint .pill { cursor: default; }
+  .scroller { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #board { display: block; }
+  #board .hit { fill: transparent; cursor: pointer; }
+  #board .hit:hover { fill: rgba(37, 99, 235, 0.10); }
+  #board .colshade { fill: rgba(37, 99, 235, 0.07); pointer-events: none; }
+  #board g.tag { cursor: pointer; }
+  .pads { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .pad { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+  .padhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .chip { font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+  .chip.ok { background: var(--accent-soft); color: var(--accent); }
+  .chip.todo { background: var(--warn-soft); color: var(--warn); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .rows { display: grid; gap: 2px; }
+  .row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px;
+         border: 1px solid transparent; cursor: pointer; }
+  .row:hover { background: var(--bg); }
+  .row:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+  .row.selected { border-color: var(--sel); background: var(--bg); }
+  .row .desc { font-size: 13px; min-width: 0; }
+  .row .where { font-family: var(--mono); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .row .where.none { color: var(--warn); font-weight: 400; }
+  .row .src { font-size: 11px; color: var(--muted); display: block; line-height: 1.2; }
+  .row .src.mine { color: var(--accent); }
+  .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 4px; line-height: 1; }
+  .x:hover { color: var(--bad); }
+  .ok-btn { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 5px; font: 600 11px var(--sans); padding: 1px 6px; cursor: pointer; }
+  .ok-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .pill { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; padding: 0 5px; height: 20px; border-radius: 4px;
+          font: 600 11px var(--sans); border: 1px solid; }
+  select { font: 12.5px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 1px 4px; }
+  .pinrow { grid-column: 2 / -1; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: default; }
+  .issues { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; }
+  .issues li { margin: 2px 0; }
+  .issues li.bad { color: var(--bad); }
+  .issues li.todo { color: var(--warn); }
+  .issues li.okline { color: var(--accent); list-style: none; margin-left: -18px; }
+  .extra-add { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  input[type=text], textarea { font: 13px var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  input[type=text] { flex: 1; min-width: 0; }
+  textarea { width: 100%; min-height: 70px; resize: vertical; }
+  button.main { font: 600 13px var(--sans); background: var(--accent); color: var(--panel); border: 0; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+  @media (prefers-reduced-motion: no-preference) { .row { transition: background 0.12s; } }
+</style>
+
+<main>
+  <div class="top">
+    <h1>Protoboard do baterna.ia</h1>
+    <span class="save" id="save">carregando…</span>
+  </div>
+  <p class="howto"><b>Como preencher:</b> clique numa peça da lista (ela fica marcada em azul) e depois clique no furo da placa onde ela está de verdade.
+    Para corrigir, é só clicar de novo em outro furo. Resistores e diodos já vêm na posição do guia; se estiverem certos, aperte <b>ok</b> na linha.
+    Cada pad confere sozinho se as ligações fecham. Tudo é salvo automaticamente.</p>
+
+  <section class="boardwrap" aria-label="Placa vista de frente">
+    <div class="hint" id="hint"></div>
+    <div class="scroller" id="scroller"><svg id="board" role="img" aria-label="Protoboard vista de frente"></svg></div>
+  </section>
+
+  <div class="pads" id="pads"></div>
+
+  <section class="pad" aria-label="Pedal e anotações">
+    <div class="padhead"><h2>Bumbo (pedal) e anotações</h2><span class="chip" id="pedalchip"></span></div>
+    <div class="rows" id="pedal"></div>
+    <p class="muted" style="font-size:12.5px;margin:10px 0 4px">Anotações (o que mais tiver na placa, dúvidas, fotos que você vai mandar):</p>
+    <textarea id="notes" aria-label="Anotações"></textarea>
+  </section>
+</main>
+
+<script>
+// ---------- dados ----------
+// Furo n do trilho, contado da ponta direita (furo 1 = o último). O trilho tem 50 furos em grupos de 5 e termina perto da coluna 55.
+const RAIL_N = 50;
+const railU = (n) => 55.5 - (n - 1) - 0.5 * Math.floor((n - 1) / 5);
+const COLS = 60, ROWS = ['A', 'B', 'C', 'D', 'E'];
+const PINS = ['', 'GND', '5V', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', '2', '4', '7', 'outro'];
+
+const PILL = {
+  Vm: ['#FCEBEB', '#A32D2D', '#791F1F'], Pr: ['#F1EFE8', '#5F5E5A', '#2C2C2A'],
+  R: ['#FAEEDA', '#854F0B', '#633806'], D: ['#EEEDFE', '#534AB7', '#3C3489'],
+  J: ['#E1F5EE', '#0F6E56', '#085041'], X: ['#FFF7CC', '#8A6D00', '#5C4800'],
+};
+const kindOf = (t) => t === 'Vm' ? 'Vm' : t === 'Pr' ? 'Pr' : (t === '1M' || t === '10k') ? 'R' : (t === 'Ds' || t === 'Dc') ? 'D' : 'J';
+
+// [id, pill, descrição, grupo, posição do guia (só resistores e diodos e o que você já me disse), pino esperado no Leonardo]
+// grupos: S = sinal, G = GND, IN = entrada, P = 5V, R- / R+ = ponta de jumper que tem que ir no trilho
+const PADS = [
+  { id: 'cx', name: 'Caixa', input: 'A0', ends: [
+    ['vm', 'Vm', 'Piezo, fio vermelho', 'S', { c: 18, r: 'A', src: 'told' }],
+    ['pr', 'Pr', 'Piezo, fio preto', 'G', { c: 20, r: 'A', src: 'told' }],
+    ['r1a', '1M', 'Resistor 1 MΩ, ponta 1', 'S', { c: 20, r: 'C' }],
+    ['r1b', '1M', 'Resistor 1 MΩ, ponta 2', 'G', { c: 23, r: 'B' }],
+    ['r10a', '10k', 'Resistor 10 kΩ, ponta 1', 'S', { c: 20, r: 'E' }],
+    ['r10b', '10k', 'Resistor 10 kΩ, ponta 2', 'IN', { c: 26, r: 'E' }],
+    ['dbs', 'Ds', 'Diodo B, ponta sem faixa', 'G', { c: 23, r: 'C' }],
+    ['dbc', 'Dc', 'Diodo B, ponta com faixa', 'IN', { c: 26, r: 'B' }],
+    ['das', 'Ds', 'Diodo A, ponta sem faixa', 'IN', { c: 26, r: 'C' }],
+    ['dac', 'Dc', 'Diodo A, ponta com faixa', 'P', { c: 29, r: 'A' }],
+    ['jin', 'A0', 'Jumper amarelo (vai pro Leonardo)', 'IN', null, 'A0'],
+    ['jgnd', 'GND', 'Jumper azul (vai pro Leonardo)', 'G', null, 'GND'],
+    ['j5v', '5V', 'Jumper branco (vai pro Leonardo)', 'P', null, '5V'],
+    ['j14a', 'J–', 'Jumper 14 (GND → trilho), ponta na coluna', 'G', null],
+    ['j14b', 'J–', 'Jumper 14, ponta no trilho –', 'R-', null],
+    ['j15a', 'J+', 'Jumper 15 (5V → trilho), ponta na coluna', 'P', null],
+    ['j15b', 'J+', 'Jumper 15, ponta no trilho +', 'R+', null],
+  ], links: [['j14a', 'j14b'], ['j15a', 'j15b']] },
+  { id: 't1', name: 'Tom 1', input: 'A1', ends: [
+    ['vm', 'Vm', 'Piezo, fio vermelho', 'S', null],
+    ['pr', 'Pr', 'Piezo, fio preto', 'G', null],
+    ['r1a', '1M', 'Resistor 1 MΩ, ponta 1', 'S', { c: 35, r: 'C' }],
+    ['r1b', '1M', 'Resistor 1 MΩ, ponta 2', 'G', { rail: '-', n: 19 }],
+    ['r10a', '10k', 'Resistor 10 kΩ, ponta 1', 'S', { c: 35, r: 'E' }],
+    ['r10b', '10k', 'Resistor 10 kΩ, ponta 2', 'IN', { c: 38, r: 'E' }],
+    ['dbs', 'Ds', 'Diodo B, ponta sem faixa', 'G', { rail: '-', n: 16 }],
+    ['dbc', 'Dc', 'Diodo B, ponta com faixa', 'IN', { c: 38, r: 'B' }],
+    ['das', 'Ds', 'Diodo A, ponta sem faixa', 'IN', { c: 38, r: 'C' }],
+    ['dac', 'Dc', 'Diodo A, ponta com faixa', 'P', { rail: '+', n: 15 }],
+    ['jin', 'A1', 'Jumper (vai pro Leonardo)', 'IN', null, 'A1'],
+  ] },
+  { id: 't2', name: 'Tom 2', input: 'A2', ends: [
+    ['vm', 'Vm', 'Piezo, fio vermelho (com fita)', 'S', null],
+    ['pr', 'Pr', 'Piezo, fio preto (sem fita)', 'G', null],
+    ['r1a', '1M', 'Resistor 1 MΩ, ponta 1', 'S', { c: 41, r: 'C' }],
+    ['r1b', '1M', 'Resistor 1 MΩ, ponta 2', 'G', { rail: '-', n: 15 }],
+    ['r10a', '10k', 'Resistor 10 kΩ, ponta 1', 'S', { c: 41, r: 'E' }],
+    ['r10b', '10k', 'Resistor 10 kΩ, ponta 2', 'IN', { c: 44, r: 'E' }],
+    ['dbs', 'Ds', 'Diodo B, ponta sem faixa', 'G', { rail: '-', n: 12 }],
+    ['dbc', 'Dc', 'Diodo B, ponta com faixa', 'IN', { c: 44, r: 'B' }],
+    ['das', 'Ds', 'Diodo A, ponta sem faixa', 'IN', { c: 44, r: 'C' }],
+    ['dac', 'Dc', 'Diodo A, ponta com faixa', 'P', { rail: '+', n: 13 }],
+    ['jin', 'A2', 'Jumper (vai pro Leonardo)', 'IN', null, 'A2'],
+  ] },
+  { id: 'ch', name: 'Chimbal', input: 'A4', ends: [
+    ['vm', 'Vm', 'Piezo, fio vermelho', 'S', null],
+    ['pr', 'Pr', 'Piezo, fio preto', 'G', null],
+    ['r1a', '1M', 'Resistor 1 MΩ, ponta 1', 'S', { c: 53, r: 'C' }],
+    ['r1b', '1M', 'Resistor 1 MΩ, ponta 2', 'G', { rail: '-', n: 3 }],
+    ['r10a', '10k', 'Resistor 10 kΩ, ponta 1', 'S', { c: 53, r: 'E' }],
+    ['r10b', '10k', 'Resistor 10 kΩ, ponta 2', 'IN', { c: 56, r: 'E' }],
+    ['dbs', 'Ds', 'Diodo B, ponta sem faixa', 'G', { rail: '-', n: 1 }],
+    ['dbc', 'Dc', 'Diodo B, ponta com faixa', 'IN', { c: 56, r: 'B' }],
+    ['das', 'Ds', 'Diodo A, ponta sem faixa', 'IN', { c: 56, r: 'C' }],
+    ['dac', 'Dc', 'Diodo A, ponta com faixa', 'P', { rail: '+', n: 2 }],
+    ['jin', 'A4', 'Jumper (vai pro Leonardo)', 'IN', null, 'A4'],
+  ] },
+];
+const GROUP_NAME = { S: 'sinal (fio vermelho + 1 MΩ + 10 kΩ)', G: 'GND', IN: 'entrada (10 kΩ + diodos + jumper)', P: '5V' };
+const PEDAL = [['f1', 'Conector verde, furo 1', '7'], ['f4', 'Conector verde, furo 4', '2']];
+
+// índice de pontas
+const END = {};
+for (const pad of PADS) for (const [id, pill, desc, group, def, pin] of pad.ends) {
+  END[`${pad.id}.${id}`] = { key: `${pad.id}.${id}`, pad, id, pill, desc, group, def, pin };
+}
+
+// ---------- estado ----------
+function defaultState() {
+  const ends = {};
+  for (const e of Object.values(END)) {
+    ends[e.key] = { pos: e.def ? stripSrc(e.def) : null, src: e.def ? (e.def.src || 'guia') : null, pin: '' };
+  }
+  return { ends, extras: [], pedal: { f1: '', f4: '' }, notes: '' };
+}
+function stripSrc(p) { const { src, ...rest } = p; return rest; }
+let state = defaultState();
+let selected = null;
+
+// ---------- placa ----------
+const NS = 'http://www.w3.org/2000/svg';
+const P = 22, L = 40;
+const Y = { num: 13, '+': 32, '-': 56, A: 98, B: 120, C: 142, D: 164, E: 186, cols: 209 };
+const W = L + COLS * P + 14, H = 224;
+const x = (u) => L + (u - 1) * P + P / 2;
+const svg = document.getElementById('board');
+svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H);
+const mk = (name, attrs, parent, text) => {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  (parent || svg).appendChild(e);
+  return e;
+};
+
+function drawBase() {
+  mk('rect', { x: 0, y: 0, width: W, height: H, rx: 8, fill: '#FBFAF6', stroke: '#D9D6CC' });
+  mk('line', { x1: x(railU(RAIL_N)) - 8, y1: Y['+'] - 10, x2: x(railU(1)) + 8, y2: Y['+'] - 10, stroke: '#E24B4A', 'stroke-width': 1.5 });
+  mk('line', { x1: x(railU(RAIL_N)) - 8, y1: Y['-'] + 10, x2: x(railU(1)) + 8, y2: Y['-'] + 10, stroke: '#378ADD', 'stroke-width': 1.5 });
+  mk('text', { x: 18, y: Y['+'], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 15, 'font-weight': 700, fill: '#A32D2D' }, null, '+');
+  mk('text', { x: 18, y: Y['-'], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 15, 'font-weight': 700, fill: '#185FA5' }, null, '–');
+  for (let n = 1; n <= RAIL_N; n++) {
+    const u = railU(n);
+    mk('text', { x: x(u), y: Y.num, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 9, fill: n % 5 === 0 || n === 1 ? '#2C2C2A' : '#A8A59C', 'font-weight': n % 5 === 0 || n === 1 ? 600 : 400, 'font-family': 'IBM Plex Mono, monospace' }, null, n);
+    for (const r of ['+', '-']) mk('circle', { cx: x(u), cy: Y[r], r: 2.2, fill: '#9A978F' });
+  }
+  mk('text', { x: x(railU(1)) + 14, y: Y.num, 'dominant-baseline': 'central', 'font-size': 9, fill: '#6b6a64' }, null, '← furos do trilho');
+  for (let c = 1; c <= COLS; c++) {
+    for (const r of ROWS) mk('circle', { cx: x(c), cy: Y[r], r: 2.2, fill: '#9A978F' });
+    const strong = c % 5 === 0;
+    mk('text', { x: x(c), y: Y.cols, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': strong ? 11 : 9, 'font-weight': strong ? 700 : 400, fill: strong ? '#2C2C2A' : '#A8A59C', 'font-family': 'IBM Plex Mono, monospace' }, null, c);
+  }
+  for (const r of ROWS) mk('text', { x: 18, y: Y[r], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, 'font-weight': 600, fill: '#2C2C2A' }, null, r);
+}
+drawBase();
+const shadeLayer = mk('g', {});
+const hitLayer = mk('g', {});
+const tagLayer = mk('g', {});
+
+function addHit(cx, cy, pos, label) {
+  const h = mk('rect', { class: 'hit', x: cx - P / 2, y: cy - 11, width: P, height: 22 }, hitLayer);
+  mk('title', {}, h, label);
+  h.addEventListener('click', () => onHole(pos));
+  if (pos.c) {
+    h.addEventListener('mouseenter', () => shadeCol(pos.c));
+    h.addEventListener('mouseleave', () => shadeCol(null));
+  }
+}
+for (let c = 1; c <= COLS; c++) for (const r of ROWS) addHit(x(c), Y[r], { c, r }, `${c}${r}`);
+for (let n = 1; n <= RAIL_N; n++) for (const r of ['+', '-']) addHit(x(railU(n)), Y[r], { rail: r, n }, `trilho ${r === '-' ? '–' : '+'}, furo ${n}`);
+
+let shadeEl = null;
+function shadeCol(c) {
+  if (shadeEl) { shadeEl.remove(); shadeEl = null; }
+  if (c) shadeEl = mk('rect', { class: 'colshade', x: x(c) - P / 2 + 1, y: Y.A - 11, width: P - 2, height: Y.E - Y.A + 22, rx: 4 }, shadeLayer);
+}
+
+const posKey = (p) => p ? (p.c ? `${p.c}${p.r}` : `r${p.rail}${p.n}`) : '';
+const posText = (p) => !p ? 'não colocado' : p.c ? `${p.c}${p.r}` : `trilho ${p.rail === '-' ? '–' : '+'} ${p.n}`;
+const netOf = (p) => !p ? null : p.c ? `c${p.c}` : `r${p.rail}`;
+const netText = (n) => n.startsWith('c') ? `coluna ${n.slice(1)}` : n === 'r-' ? 'trilho –' : 'trilho +';
+
+function allEnds() {
+  const list = Object.values(END).map((e) => ({ key: e.key, pill: e.pill, pos: state.ends[e.key].pos, label: `${e.pad.name}: ${e.desc}` }));
+  for (const x2 of state.extras) list.push({ key: `x.${x2.id}`, pill: x2.label.slice(0, 4) || '?', pos: x2.pos, label: `Peça avulsa: ${x2.label}`, extra: true });
+  return list;
+}
+
+function drawTags() {
+  tagLayer.replaceChildren();
+  const at = {};
+  for (const e of allEnds()) if (e.pos) (at[posKey(e.pos)] ||= []).push(e);
+  for (const group of Object.values(at)) {
+    group.forEach((e, i) => {
+      const p = e.pos;
+      const cx = p.c ? x(p.c) : x(railU(p.n));
+      const cy = (p.c ? Y[p.r] : Y[p.rail]) + (group.length > 1 ? (i - (group.length - 1) / 2) * 7 : 0);
+      const [fill, stroke, ink] = PILL[e.extra ? 'X' : kindOf(e.pill)];
+      const w = e.pill.length > 2 ? 28 : 24;
+      const g = mk('g', { class: 'tag' }, tagLayer);
+      const isSel = selected === e.key;
+      if (isSel) mk('rect', { x: cx - w / 2 - 3, y: cy - 11, width: w + 6, height: 22, rx: 6, fill: 'none', stroke: '#2563eb', 'stroke-width': 2 }, g);
+      mk('rect', { x: cx - w / 2, y: cy - 8, width: w, height: 16, rx: 3, fill, stroke: group.length > 1 ? '#B42323' : stroke, 'stroke-width': group.length > 1 ? 1.6 : 0.9 }, g);
+      mk('text', { x: cx, y: cy, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10, 'font-weight': 600, fill: ink, 'pointer-events': 'none' }, g, e.pill);
+      mk('title', {}, g, `${e.label} — ${posText(p)}${group.length > 1 ? ' (mais de uma peça neste furo)' : ''}`);
+      g.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (selected && selected !== e.key) onHole(p); else select(e.key === selected ? null : e.key);
+      });
+    });
+  }
+}
+
+// ---------- verificação ----------
+function nets() {
+  // une as colunas ligadas por jumpers de trilho
+  const parent = {};
+  const find = (a) => { while (parent[a] && parent[a] !== a) a = parent[a]; return a; };
+  const union = (a, b) => { if (a && b) { a = find(a); b = find(b); if (a !== b) parent[a] = b; } };
+  for (const pad of PADS) for (const [a, b] of pad.links || []) union(netOf(state.ends[`${pad.id}.${a}`].pos), netOf(state.ends[`${pad.id}.${b}`].pos));
+  return (p) => { const n = netOf(p); return n ? find(n) : null; };
+}
+
+function checkPad(pad, net) {
+  const issues = [];
+  const get = (id) => state.ends[`${pad.id}.${id}`];
+  const missing = pad.ends.filter(([id]) => !get(id).pos);
+  if (missing.length) issues.push(['todo', `Falta colocar: ${missing.map(([, pill, desc]) => desc).join('; ')}.`]);
+  const groupNet = {};
+  for (const g of ['S', 'G', 'IN', 'P']) {
+    const members = pad.ends.filter(([id, , , grp]) => grp === g && get(id).pos);
+    if (!members.length) continue;
+    const ns = [...new Set(members.map(([id]) => net(get(id).pos)))];
+    if (ns.length > 1) {
+      issues.push(['bad', `${GROUP_NAME[g]} não está tudo ligado junto: ${members.map(([id, pill]) => `${pill} ${posText(get(id).pos)}`).join(', ')}.`]);
+    } else groupNet[g] = ns[0];
+  }
+  for (const [id, , desc, grp] of pad.ends) {
+    if (grp === 'R-' || grp === 'R+') {
+      const p = get(id).pos;
+      if (p && !(p.rail === grp[1])) issues.push(['bad', `${desc}: tem que estar no trilho ${grp[1] === '-' ? '–' : '+'}, está em ${posText(p)}.`]);
+    }
+  }
+  // GND e 5V do pad têm que ser os mesmos da Caixa (que liga o Leonardo)
+  const cxGnd = state.ends['cx.jgnd'].pos ? net(state.ends['cx.jgnd'].pos) : null;
+  const cx5v = state.ends['cx.j5v'].pos ? net(state.ends['cx.j5v'].pos) : null;
+  if (pad.id !== 'cx') {
+    if (groupNet.G && cxGnd && groupNet.G !== cxGnd) issues.push(['bad', `O GND deste pad (${netText(groupNet.G)}) não chega no GND da Caixa (${netText(cxGnd)}). Confira o jumper 14.`]);
+    if (groupNet.P && cx5v && groupNet.P !== cx5v) issues.push(['bad', `O 5V deste pad (${netText(groupNet.P)}) não chega no 5V da Caixa (${netText(cx5v)}). Confira o jumper 15.`]);
+  } else if (cxGnd && cx5v && cxGnd === cx5v) issues.push(['bad', 'GND e 5V estão ligados entre si: curto! Não ligue o USB.']);
+  // sinal e entrada não podem encostar em GND, 5V ou noutro grupo
+  const groups = Object.entries(groupNet);
+  for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) {
+    if (groups[i][1] === groups[j][1]) issues.push(['bad', `${GROUP_NAME[groups[i][0]]} e ${GROUP_NAME[groups[j][0]]} estão na mesma ${netText(groups[i][1])}: não podem se encostar.`]);
+  }
+  for (const g of ['S', 'IN']) {
+    if (!groupNet[g]) continue;
+    if (groupNet[g] === cxGnd && pad.id !== 'cx') issues.push(['bad', `${GROUP_NAME[g]} encosta no GND.`]);
+    for (const other of PADS) if (other !== pad) {
+      for (const og of ['S', 'IN']) {
+        const members = other.ends.filter(([id, , , grp]) => grp === og && state.ends[`${other.id}.${id}`].pos);
+        if (members.some(([id]) => net(state.ends[`${other.id}.${id}`].pos) === groupNet[g])) issues.push(['bad', `${GROUP_NAME[g]} encosta no canal ${other.name} (${netText(groupNet[g])}).`]);
+      }
+    }
+  }
+  // pino do Leonardo
+  for (const [id, pill, desc, , , pin] of pad.ends) {
+    if (!pin) continue;
+    const got = get(id).pin;
+    if (!got) issues.push(['todo', `Diga em que pino do Leonardo vai o jumper ${pill}.`]);
+    else if (got !== pin) issues.push(['bad', `Jumper ${pill} está no pino ${got} do Leonardo; o firmware espera ${pin}.`]);
+  }
+  const unconfirmed = pad.ends.filter(([id]) => get(id).pos && get(id).src === 'guia').length;
+  return { issues, unconfirmed };
+}
+
+// ---------- lista ----------
+const padsEl = document.getElementById('pads');
+function pillHTML(t, extra) {
+  const [fill, stroke, ink] = PILL[extra ? 'X' : kindOf(t)];
+  return `<span class="pill" style="background:${fill};border-color:${stroke};color:${ink}">${esc(t)}</span>`;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function renderLists() {
+  const net = nets();
+  padsEl.replaceChildren();
+  for (const pad of PADS) {
+    const { issues, unconfirmed } = checkPad(pad, net);
+    const bad = issues.filter((i) => i[0] === 'bad').length, todo = issues.length - bad;
+    const card = document.createElement('section');
+    card.className = 'pad';
+    const chip = bad ? `<span class="chip bad">${bad} problema${bad > 1 ? 's' : ''}</span>` : todo ? `<span class="chip todo">incompleto</span>` : `<span class="chip ok">fecha certinho</span>`;
+    card.innerHTML = `<div class="padhead"><h2>${pad.name} <span class="muted" style="font-weight:400">· ${pad.input}</span></h2>${chip}</div><div class="rows"></div>`;
+    const rows = card.querySelector('.rows');
+    for (const [id, pill, desc, , , pin] of pad.ends) {
+      const key = `${pad.id}.${id}`, st = state.ends[key];
+      const row = document.createElement('div');
+      row.className = 'row' + (selected === key ? ' selected' : '');
+      row.tabIndex = 0;
+      const srcTxt = !st.pos ? '' : st.src === 'guia' ? 'do guia, confira' : st.src === 'told' ? 'você me disse' : 'você marcou';
+      row.innerHTML = `${pillHTML(pill)}<span class="desc">${esc(desc)}<span class="src ${st.src === 'guia' ? '' : 'mine'}">${srcTxt}</span></span>
+        <span class="where ${st.pos ? '' : 'none'}">${posText(st.pos)}</span>
+        <span>${st.pos && st.src === 'guia' ? '<button class="ok-btn" type="button" title="Está nesse furo mesmo">ok</button>' : ''}${st.pos ? '<button class="x" type="button" title="Tirar da placa" aria-label="Tirar da placa">×</button>' : ''}</span>`;
+      row.addEventListener('click', () => select(selected === key ? null : key));
+      row.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(selected === key ? null : key); } });
+      row.querySelector('.ok-btn')?.addEventListener('click', (ev) => { ev.stopPropagation(); st.src = 'user'; changed(); });
+      row.querySelector('.x')?.addEventListener('click', (ev) => { ev.stopPropagation(); st.pos = null; st.src = null; changed(); });
+      rows.appendChild(row);
+      if (pin) {
+        const pr = document.createElement('div');
+        pr.className = 'pinrow';
+        pr.innerHTML = `<label for="pin-${key}">↳ no Leonardo vai no pino</label><select id="pin-${key}">${PINS.map((p) => `<option value="${p}"${st.pin === p ? ' selected' : ''}>${p || '?'}</option>`).join('')}</select>`;
+        pr.querySelector('select').addEventListener('change', (ev) => { st.pin = ev.target.value; changed(); });
+        rows.appendChild(pr);
+      }
+    }
+    const ul = document.createElement('ul');
+    ul.className = 'issues';
+    if (!issues.length) ul.innerHTML = `<li class="okline">Tudo ligado onde deveria.${unconfirmed ? ` Ainda tem ${unconfirmed} peça${unconfirmed > 1 ? 's' : ''} do guia sem ok.` : ''}</li>`;
+    else ul.innerHTML = issues.map(([k, t]) => `<li class="${k}">${esc(t)}</li>`).join('') + (unconfirmed ? `<li class="todo">${unconfirmed} peça${unconfirmed > 1 ? 's' : ''} do guia ainda sem ok.</li>` : '');
+    card.appendChild(ul);
+    if (pad.id === 'cx') {
+      // peças avulsas ficam no card da Caixa, que é onde apareceu a primeira
+      const ex = document.createElement('div');
+      ex.innerHTML = `<p class="muted" style="font-size:12.5px;margin-top:10px">Achou algo que não está na lista? Adicione aqui e marque o furo.</p>
+        <div class="rows" id="extras"></div>
+        <form class="extra-add"><input type="text" id="extra-name" placeholder="ex.: fio verde, jumper sem saber pra onde" aria-label="Nome da peça"><button class="main" type="submit">Adicionar</button></form>`;
+      const exRows = ex.querySelector('#extras');
+      for (const it of state.extras) {
+        const key = `x.${it.id}`;
+        const row = document.createElement('div');
+        row.className = 'row' + (selected === key ? ' selected' : '');
+        row.tabIndex = 0;
+        row.innerHTML = `${pillHTML(it.label.slice(0, 4) || '?', true)}<span class="desc">${esc(it.label)}</span><span class="where ${it.pos ? '' : 'none'}">${posText(it.pos)}</span><span><button class="x" type="button" title="Apagar" aria-label="Apagar peça">×</button></span>`;
+        row.addEventListener('click', () => select(selected === key ? null : key));
+        row.querySelector('.x').addEventListener('click', (ev) => { ev.stopPropagation(); state.extras = state.extras.filter((e) => e !== it); if (selected === key) selected = null; changed(); });
+        exRows.appendChild(row);
+      }
+      ex.querySelector('form').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const name = ex.querySelector('#extra-name').value.trim();
+        if (!name) return;
+        const it = { id: Math.random().toString(36).slice(2, 8), label: name, pos: null };
+        state.extras.push(it); selected = `x.${it.id}`; changed();
+      });
+      card.appendChild(ex);
+    }
+    padsEl.appendChild(card);
+  }
+}
+
+function renderPedal() {
+  const box = document.getElementById('pedal');
+  box.replaceChildren();
+  let ok = 0;
+  for (const [k, label, want] of PEDAL) {
+    const v = state.pedal[k] || '';
+    if (v === want) ok++;
+    const row = document.createElement('div');
+    row.className = 'row'; row.style.cursor = 'default';
+    row.innerHTML = `<span class="pill" style="background:#E1F5EE;border-color:#0F6E56;color:#085041">${k === 'f1' ? '1' : '4'}</span><label class="desc" for="ped-${k}">${label} → pino do Leonardo</label>
+      <select id="ped-${k}">${PINS.map((p) => `<option value="${p}"${v === p ? ' selected' : ''}>${p || '?'}</option>`).join('')}</select>
+      <span class="muted" style="font-size:12px">${v ? (v === want ? '✓' : `esperado ${want}`) : ''}</span>`;
+    row.querySelector('select').addEventListener('change', (ev) => { state.pedal[k] = ev.target.value; changed(); });
+    box.appendChild(row);
+  }
+  const chip = document.getElementById('pedalchip');
+  const filled = PEDAL.filter(([k]) => state.pedal[k]).length;
+  chip.className = 'chip ' + (ok === 2 ? 'ok' : filled === 2 ? 'bad' : 'todo');
+  chip.textContent = ok === 2 ? 'certo' : filled === 2 ? 'pino trocado' : 'incompleto';
+}
+
+function renderHint() {
+  const h = document.getElementById('hint');
+  if (!selected) { h.innerHTML = '<span class="muted">Escolha uma peça na lista (ou clique numa etiqueta da placa) e depois clique no furo onde ela está.</span>'; return; }
+  const e = allEnds().find((a) => a.key === selected);
+  if (!e) { selected = null; renderHint(); return; }
+  h.innerHTML = `Colocando ${pillHTML(e.pill, e.extra)} <b>${esc(e.label)}</b> <span class="muted">(agora: ${posText(e.pos)}). Clique no furo certo.</span> <button class="x" type="button" id="cancel" style="font-size:13px">cancelar</button>`;
+  h.querySelector('#cancel').addEventListener('click', () => select(null));
+}
+
+function select(key) { selected = key; render(); }
+
+function onHole(pos) {
+  if (!selected) {
+    // sem nada escolhido: clicar num furo ocupado escolhe a peça que está lá
+    const hit = allEnds().find((e) => posKey(e.pos) === posKey(pos));
+    if (hit) select(hit.key);
+    return;
+  }
+  if (selected.startsWith('x.')) {
+    const it = state.extras.find((e) => `x.${e.id}` === selected);
+    if (it) it.pos = pos;
+  } else {
+    const st = state.ends[selected];
+    st.pos = pos; st.src = 'user';
+  }
+  selected = null;
+  changed();
+}
+
+function render() { drawTags(); renderLists(); renderPedal(); renderHint(); }
+
+// ---------- salvar ----------
+const saveEl = document.getElementById('save');
+const notesEl = document.getElementById('notes');
+notesEl.addEventListener('input', () => { state.notes = notesEl.value; queueSave(); });
+let db = null, docRef = null, saveTimer = null, saving = false, dirty = false, loaded = false;
+
+function changed() { render(); queueSave(); }
+function queueSave() {
+  dirty = true;
+  saveEl.textContent = 'salvando…'; saveEl.classList.remove('err');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 700);
+}
+async function flush() {
+  try { localStorage.setItem('badrums-proto', JSON.stringify(state)); } catch {}
+  if (!docRef) { saveEl.textContent = db === null && loaded ? 'salvo só neste navegador' : 'salvo'; return; }
+  if (saving) { saveTimer = setTimeout(flush, 400); return; }
+  saving = true; dirty = false;
+  try {
+    await docRef.set({ ...JSON.parse(JSON.stringify(state)), updatedAt: new Date().toISOString() });
+    saveEl.textContent = 'salvo ✓';
+  } catch (e) {
+    saveEl.textContent = e && e.code === 'invalid_argument' ? 'sem permissão para salvar' : 'erro ao salvar, tentando de novo';
+    saveEl.classList.add('err');
+    if (!(e && e.code === 'invalid_argument')) { dirty = true; saveTimer = setTimeout(flush, 2000); }
+  } finally { saving = false; }
+}
+
+function applyLoaded(data) {
+  if (!data || !data.ends) return;
+  const base = defaultState();
+  for (const k of Object.keys(base.ends)) if (data.ends[k]) base.ends[k] = { pos: data.ends[k].pos || null, src: data.ends[k].src || null, pin: data.ends[k].pin || '' };
+  base.extras = Array.isArray(data.extras) ? data.extras : [];
+  base.pedal = { ...base.pedal, ...(data.pedal || {}) };
+  base.notes = data.notes || '';
+  state = base;
+  notesEl.value = state.notes;
+}
+
+render();
+notesEl.value = state.notes;
+// começa mostrando a área da Caixa
+requestAnimationFrame(() => { document.getElementById('scroller').scrollLeft = x(14) - 40; });
+
+(async () => {
+  try { const cached = JSON.parse(localStorage.getItem('badrums-proto') || 'null'); if (cached) { applyLoaded(cached); render(); } } catch {}
+  try { db = window.claude ? await window.claude.use('db') : null; } catch { db = null; }
+  loaded = true;
+  if (!db) { saveEl.textContent = 'salvando só neste navegador'; return; }
+  docRef = db.doc('gabarito/atual');
+  try {
+    const snap = await docRef.get();
+    if (snap.exists && !dirty) { applyLoaded(snap.data()); render(); }
+    saveEl.textContent = snap.exists ? 'salvo ✓' : 'pronto';
+  } catch { saveEl.textContent = 'não consegui carregar o salvo'; saveEl.classList.add('err'); }
+})();
+</script>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>baterna.ia | Gabarito da protoboard</title>
+<style>
+  :root { --bg: #121315; --panel: #1b1d20; --line: #3b4046; --text: #dde0e4; --muted: #8d939b; --accent: #ff7a1a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 20px; max-width: 980px; }
+  svg { width: 100%; height: auto; display: block; }
+  .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; margin-top: 12px; font-size: 13px; }
+  .legend b { display: inline-block; min-width: 24px; }
+  .legend h3 { grid-column: 1 / -1; margin: 12px 0 2px; font-size: 11px; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>Gabarito da protoboard</h1>
+<p class="sub">Colunas 18 a 40, trilhos em cima (+ vermelho, – azul), letras A a E (A é a mais perto dos trilhos). Números crescem para a direita. Texto completo em <code>docs/montagem.md</code>.</p>
+<div class="card">
+  <svg id="board" viewBox="0 0 680 300" role="img" aria-label="Protoboard com as posições de cada peça"></svg>
+  <div class="legend" id="legend"></div>
+  <p class="note">Os números 14 e 15 aparecem nas duas pontas de cada jumper. Os trilhos podem ser cortados no meio: use furos entre as colunas 31 e 33. Diodo: a faixa é o cátodo.</p>
+</div>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const COLORS = { c1: '#3fbf94', gnd: '#9aa0a8', pow: '#f2b84b', c2: '#9577e0' };
+const colX = (n) => 52 + (n - 18) * 24;
+const rowY = { '+': 70, '-': 94, A: 140, B: 164, C: 188, D: 212, E: 236 };
+
+// [número, grupo, coluna, linha, texto]; linha "+" ou "-" = trilho
+const ITEMS = [
+  [1, 'c1', 20, 'A', 'fio vermelho do piezo 1 → 20A'],
+  [2, 'c1', 20, 'C', 'resistor 1 MΩ, uma ponta → 20C'],
+  [3, 'c1', 20, 'E', 'resistor 10 kΩ, uma ponta → 20E'],
+  [4, 'c1', 23, 'A', 'fio preto do piezo 1 → 23A'],
+  [5, 'c1', 23, 'B', 'resistor 1 MΩ, outra ponta → 23B'],
+  [6, 'c1', 23, 'C', 'diodo B, ponta sem faixa → 23C'],
+  [7, 'gnd', 23, 'D', 'jumper azul → GND do Leonardo, em 23D'],
+  [8, 'gnd', 26, 'A', 'jumper amarelo → A0 do Leonardo, em 26A'],
+  [9, 'c1', 26, 'B', 'diodo B, ponta com faixa → 26B'],
+  [10, 'c1', 26, 'C', 'diodo A, ponta sem faixa → 26C'],
+  [11, 'c1', 26, 'E', 'resistor 10 kΩ, outra ponta → 26E'],
+  [12, 'c1', 29, 'A', 'diodo A, ponta com faixa → 29A'],
+  [13, 'gnd', 29, 'B', 'jumper branco → 5V do Leonardo, em 29B'],
+  [14, 'pow', 23, 'E', 'jumper de 23E ao trilho – (col. 31 a 33)'],
+  [14, 'pow', 32, '-', ''],
+  [15, 'pow', 29, 'C', 'jumper de 29C ao trilho + (col. 31 a 33)'],
+  [15, 'pow', 32, '+', ''],
+  [16, 'c2', 35, 'A', 'fio vermelho do piezo 2 → 35A'],
+  [17, 'c2', 33, '-', 'fio preto do piezo 2 → trilho –'],
+  [18, 'c2', 35, 'C', 'resistor 1 MΩ, uma ponta → 35C'],
+  [19, 'c2', 36, '-', 'resistor 1 MΩ, outra ponta → trilho –'],
+  [20, 'c2', 35, 'E', 'resistor 10 kΩ, uma ponta → 35E'],
+  [21, 'c2', 38, 'E', 'resistor 10 kΩ, outra ponta → 38E'],
+  [22, 'gnd', 38, 'A', 'jumper → A1 do Leonardo, em 38A'],
+  [23, 'c2', 38, 'B', 'diodo B, ponta com faixa → 38B'],
+  [24, 'c2', 39, '-', 'diodo B, ponta sem faixa → trilho –'],
+  [25, 'c2', 38, 'C', 'diodo A, ponta sem faixa → 38C'],
+  [26, 'c2', 40, '+', 'diodo A, ponta com faixa → trilho +'],
+];
+const GROUPS = [['c1', 'Canal 1 · Caixa (A0)'], ['pow', 'Alimentação dos trilhos'], ['c2', 'Canal 2 · Tom 1 (A1)']];
+const KEY_COLS = [20, 23, 26, 29, 35, 38];
+
+const svg = document.getElementById('board');
+const el = (name, attrs, parent) => {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  (parent || svg).appendChild(e);
+  return e;
+};
+
+el('rect', { x: 34, y: 40, width: 566, height: 216, rx: 8, fill: '#1b1d20', stroke: '#3b4046' });
+for (const c of KEY_COLS) el('rect', { x: colX(c) - 12, y: 128, width: 24, height: 120, fill: '#26292d' });
+el('line', { x1: 40, y1: 54, x2: 592, y2: 54, stroke: '#E24B4A', 'stroke-width': 2 });
+for (let n = 18; n <= 40; n++) {
+  const t = el('text', { x: colX(n), y: 122, 'text-anchor': 'middle', fill: KEY_COLS.includes(n) ? '#dde0e4' : '#8d939b', 'font-size': 11, 'font-weight': KEY_COLS.includes(n) ? 700 : 400 });
+  t.textContent = n;
+  for (const r of ['+', '-', 'A', 'B', 'C', 'D', 'E']) el('rect', { x: colX(n) - 2.5, y: rowY[r] - 2.5, width: 5, height: 5, fill: '#5d636b' });
+}
+for (const [r, label] of [['+', '+'], ['-', '–'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D'], ['E', 'E']]) {
+  const t = el('text', { x: 18, y: rowY[r] + 4, 'text-anchor': 'middle', fill: r === '+' ? '#E24B4A' : r === '-' ? '#378ADD' : '#8d939b', 'font-size': 12, 'font-weight': 700 });
+  t.textContent = label;
+}
+for (const [num, group, col, row] of ITEMS) {
+  el('circle', { cx: colX(col), cy: rowY[row], r: 11, fill: COLORS[group], stroke: '#0b0c0d', 'stroke-width': 1 });
+  const t = el('text', { x: colX(col), y: rowY[row] + 4, 'text-anchor': 'middle', fill: '#0b0c0d', 'font-size': 11, 'font-weight': 800 });
+  t.textContent = num;
+}
+
+const legend = document.getElementById('legend');
+for (const [g, title] of GROUPS) {
+  const h = document.createElement('h3');
+  h.textContent = title;
+  legend.appendChild(h);
+  for (const [num, group, , , text] of ITEMS.filter((i) => i[1] === g || (g === 'c1' && i[1] === 'gnd' && i[0] <= 13) || (g === 'c2' && i[1] === 'gnd' && i[0] >= 16))) {
+    if (!text) continue;
+    const d = document.createElement('div');
+    d.innerHTML = `<b style="color:${COLORS[group]}">${num}</b> ${text}`;
+    legend.appendChild(d);
+  }
+}
+</script>
+</body>
+</html>

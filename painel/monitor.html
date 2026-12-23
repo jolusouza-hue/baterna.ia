@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor serial</title>
+<style>
+  :root { --bg: #0c0d0f; --panel: #14161a; --line: #262a30; --text: #d6dbe1; --muted: #7d8590; --ok: #3fbf94; --bad: #ff5a4f; --warn: #f0b429; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 "Cascadia Mono", Consolas, "Courier New", monospace; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header b { font-size: 14px; }
+  .st { padding: 2px 8px; border-radius: 4px; font-weight: 700; }
+  .st.on { background: #0f2e24; color: var(--ok); } .st.off { background: #3a1513; color: var(--bad); }
+  button, label.ck { font: inherit; color: var(--text); background: #1d2026; border: 1px solid var(--line); border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+  label.ck { display: inline-flex; gap: 6px; align-items: center; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0; height: calc(100vh - 47px); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; height: auto; } }
+  section { padding: 12px 14px; overflow: auto; border-right: 1px solid var(--line); }
+  h2 { font-size: 12px; color: var(--muted); font-weight: 400; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.08em; }
+  canvas { width: 100%; height: 260px; display: block; background: #08090a; border: 1px solid var(--line); border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+  th { text-align: left; color: var(--muted); font-weight: 400; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 4px 6px; border-bottom: 1px solid #1a1d22; white-space: nowrap; }
+  td.bar { width: 40%; }
+  .meter { position: relative; height: 12px; background: #1a1d22; border-radius: 2px; overflow: hidden; }
+  .meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
+  .meter s { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: 0.6; }
+  tr.flash td { background: #1f2a24; }
+  tr.off td { color: #555c66; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  #log { height: calc(100vh - 110px); overflow: auto; white-space: pre; font-size: 12.5px; background: #08090a; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
+  @media (max-width: 900px) { #log { height: 300px; } }
+  .l-pad { color: var(--ok); } .l-hh { color: var(--warn); } .l-sys { color: #6ea8ff; } .l-lvl { color: #586069; } .l-drop { color: var(--bad); }
+  .muted { color: var(--muted); }
+  .pst { display: inline-block; min-width: 86px; text-align: center; padding: 1px 8px; border-radius: 4px; background: #1d2026; color: var(--muted); font-weight: 700; }
+  .pst.down { background: #2b2f36; color: #fff; } .pst.open { background: #3a2e0b; color: var(--warn); } .pst.closed { background: #0f2e24; color: var(--ok); }
+</style>
+</head>
+<body>
+<header>
+  <b>Monitor serial · baterna.ia</b>
+  <span id="st" class="st off">Arduino desconectado</span>
+  <span class="muted" id="rate">0 linhas/s</span>
+  <label class="ck"><input type="checkbox" id="showLvl"> níveis no log (L:)</label>
+  <button id="pause">Pausar</button>
+  <button id="clear">Limpar</button>
+  <span class="muted">painel completo: <a href="http://localhost:8765" style="color:#6ea8ff">localhost:8765</a></span>
+</header>
+<main>
+  <section>
+    <h2>Plotter (últimos 6 s · linha tracejada = limiar)</h2>
+    <canvas id="plot"></canvas>
+    <table>
+      <thead><tr><th>entrada</th><th>peça</th><th>ligada</th><th>nível</th><th class="bar"></th><th>pico 2 s</th><th>chiado</th><th>batidas</th><th>última força</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <h2 style="margin-top:16px">Pedais</h2>
+    <table>
+      <thead><tr><th>pedal</th><th>pinos</th><th>estado</th><th>contagem</th><th>última vez</th></tr></thead>
+      <tbody>
+        <tr id="rk"><td><span class="dot" style="background:#c4c9d1"></span>Bumbo</td><td id="kp">-</td><td><span class="pst" id="ks">solto</span></td><td id="kc">0 pisadas</td><td id="kt">-</td></tr>
+        <tr id="rh"><td><span class="dot" style="background:#3fbf94"></span>Chimbal</td><td id="hp">-</td><td><span class="pst" id="hs">-</span></td><td id="hc">0 trocas</td><td id="ht">-</td></tr>
+      </tbody>
+    </table>
+    <p class="muted" style="margin-top:10px">Só as entradas ligadas mandam nível. No plotter, cada pisada do bumbo é uma faixa cinza.</p>
+  </section>
+  <section style="border-right:0">
+    <h2>Log (como o Arduino manda)</h2>
+    <div id="log"></div>
+  </section>
+</main>
+<script>
+const NAMES = ['Caixa', 'Tom 1', 'Tom 2', 'Surdo', 'Chimbal', 'Crash', 'Ride', 'Bumbo'];
+const COLORS = ['#e8a33d', '#4aa3df', '#5b7fe0', '#9577e0', '#3fbf94', '#e0679b', '#e0864a', '#c4c9d1'];
+let cfg = null, paused = false, lines = 0, kicks = [], hhSwaps = 0, kickT = 0, hhT = 0;
+const ago = (t) => t ? (((performance.now() - t) / 1000).toFixed(1) + ' s atrás') : '-';
+function setHH(closed) {
+  const s = $('#hs'); s.textContent = closed ? 'fechado' : 'aberto'; s.className = 'pst ' + (closed ? 'closed' : 'open');
+}
+function flashRow(id) { const r = $(id); if (!r) return; r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 220); }
+const st = { lvl: {}, hist: {}, peak: {}, noise: {}, hits: {}, vel: {} };
+for (let i = 0; i < 8; i++) { st.hist[i] = []; st.hits[i] = 0; }
+const $ = (s) => document.querySelector(s);
+
+function thrOf(i) { if (!cfg || !cfg.pads[i] || cfg.pads[i].thr == null) return null; return Math.max(5, Math.min(600, Math.round(cfg.pads[i].thr * (cfg.sens || 100) / 100))); }
+function buildRows() {
+  $('#rows').innerHTML = [0, 1, 2, 3, 4, 5, 6].map((i) => `<tr id="r${i}"><td>A${cfg ? cfg.pins[i] : '?'}</td><td><span class="dot" style="background:${COLORS[i]}"></span>${NAMES[i]}</td>
+    <td id="en${i}"></td><td id="v${i}">-</td><td class="bar"><div class="meter"><i id="m${i}" style="background:${COLORS[i]}"></i><s id="t${i}"></s></div></td>
+    <td id="p${i}">-</td><td id="n${i}">-</td><td id="h${i}">0</td><td id="k${i}">-</td></tr>`).join('');
+  paintRows();
+}
+function paintRows() {
+  if (!cfg) return;
+  if (cfg.kickpins) $('#kp').textContent = cfg.kickpins.join(' e ') + (cfg.pads[7] && cfg.pads[7].inv ? ' (fechado em repouso)' : '');
+  if (cfg.hhpins) $('#hp').textContent = cfg.hhpins.join(' e ') + (cfg.hhinv ? ' (fechado em repouso)' : '');
+  for (let i = 0; i < 7; i++) {
+    const en = !!cfg.pads[i].en, thr = thrOf(i);
+    $('#r' + i).classList.toggle('off', !en);
+    $('#en' + i).textContent = en ? 'sim' : 'não';
+    const t = $('#t' + i); if (thr != null) t.style.left = Math.min(100, thr / 300 * 100) + '%';
+  }
+}
+function log(text, cls) {
+  if (paused) return;
+  const el = $('#log');
+  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+  const d = document.createElement('div'); d.className = cls; d.textContent = text; el.appendChild(d);
+  while (el.childElementCount > 1500) el.firstChild.remove();
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+const ts = () => { const d = new Date(); return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0'); };
+
+async function load() {
+  try { const s = await (await fetch('/api/state')).json(); cfg = s.cfg; setStatus(s.status); if (s.hh) setHH(s.hh.closed); } catch (e) { /* servidor fora */ }
+  buildRows();
+}
+function setStatus(s) {
+  const on = s && s.connected;
+  const el = $('#st'); el.className = 'st ' + (on ? 'on' : 'off');
+  el.textContent = on ? `Arduino conectado · ${s.port}` : 'Arduino desconectado';
+}
+
+const es = new EventSource('/events');
+es.onmessage = (ev) => {
+  const m = JSON.parse(ev.data); lines++;
+  if (m.type === 'status') { setStatus(m); log(`${ts()}  -- ${m.connected ? 'conectado ' + m.port : 'desconectado'}`, 'l-sys'); }
+  else if (m.type === 'cfg') { cfg = m.cfg; paintRows(); }
+  else if (m.type === 'lvl') {
+    const now = performance.now();
+    st.lvl[m.pad] = m.v; st.hist[m.pad].push([now, m.v]);
+    if ($('#showLvl').checked) log(`${ts()}  L:${m.pad}:${m.v}`, 'l-lvl');
+  } else if (m.type === 'hit') {
+    st.hits[m.pad]++; st.vel[m.pad] = `${m.vel} (pico ${m.peak})`;
+    log(`${ts()}  PAD:${m.pad}:${m.vel}:${m.peak}   ${NAMES[m.pad] || ''}`, 'l-pad');
+    const r = $('#r' + m.pad); if (r) { r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 180); }
+    if (m.pad === 7) {
+      kickT = performance.now(); kicks.push(kickT);
+      $('#kc').textContent = `${st.hits[7]} pisadas`; flashRow('#rk');
+      const ks = $('#ks'); ks.textContent = 'PISOU'; ks.className = 'pst down'; setTimeout(() => { ks.textContent = 'solto'; ks.className = 'pst'; }, 180);
+    }
+  } else if (m.type === 'hh') {
+    log(`${ts()}  HH:${m.closed ? 1 : 0}   chimbal ${m.closed ? 'fechado' : 'aberto'}`, 'l-hh');
+    setHH(m.closed); hhSwaps++; hhT = performance.now(); $('#hc').textContent = `${hhSwaps} trocas`; flashRow('#rh');
+  } else if (m.type === 'ped') { log(`${ts()}  PED:${m.raw}   contato do bumbo ${m.raw ? 'aberto' : 'fechado'}`, 'l-hh'); }
+  else if (m.type === 'noise') { st.noise[m.pad] = m.v; }
+  else if (m.type === 'xdrop') { log(`${ts()}  XDROP:${m.pad}:${m.amp}:${m.other}   descartada (vazamento)`, 'l-drop'); }
+  else if (m.type === 'pairs') { log(`${ts()}  PAIRS: ${m.pairs.map((p) => p.join('-')).join(' ')}`, 'l-sys'); }
+};
+es.onerror = () => setStatus(null);
+
+// plotter
+const cv = $('#plot'), g = cv.getContext('2d');
+function draw() {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const now = performance.now(), span = 6000;
+  let top = 60;
+  for (let i = 0; i < 7; i++) for (const [t, v] of st.hist[i]) if (now - t < span) top = Math.max(top, v);
+  top = Math.min(1023, top * 1.1);
+  g.strokeStyle = '#1a1d22'; g.lineWidth = 1; g.font = '11px Consolas, monospace'; g.fillStyle = '#586069';
+  for (const f of [0.25, 0.5, 0.75]) { const y = h - f * h; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); g.fillText(String(Math.round(top * f)), 4, y - 3); }
+  // pisadas do bumbo: faixa cinza no plotter
+  kicks = kicks.filter((t) => now - t < span);
+  g.fillStyle = 'rgba(196,201,209,0.18)';
+  for (const t of kicks) { const x = w - (now - t) / span * w; g.fillRect(x - 3, 0, 6, h); }
+  $('#kt').textContent = ago(kickT); $('#ht').textContent = ago(hhT);
+  for (let i = 0; i < 7; i++) {
+    st.hist[i] = st.hist[i].filter(([t]) => now - t < span + 500);
+    const pts = st.hist[i]; if (!pts.length) continue;
+    g.strokeStyle = COLORS[i]; g.lineWidth = 1.5; g.beginPath();
+    pts.forEach(([t, v], k) => { const x = w - (now - t) / span * w, y = h - v / top * (h - 4) - 2; k ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    const thr = thrOf(i);
+    if (thr != null && cfg.pads[i].en) { const y = h - thr / top * (h - 4) - 2; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); g.setLineDash([]); }
+    // números da tabela
+    const recent = pts.filter(([t]) => now - t < 2000).map(([, v]) => v);
+    $('#v' + i).textContent = st.lvl[i] ?? '-';
+    $('#p' + i).textContent = recent.length ? Math.max(...recent) : '-';
+    $('#n' + i).textContent = st.noise[i] ?? '-';
+    $('#h' + i).textContent = st.hits[i];
+    $('#k' + i).textContent = st.vel[i] ?? '-';
+    $('#m' + i).style.width = Math.min(100, (st.lvl[i] || 0) / 300 * 100) + '%';
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+setInterval(() => { $('#rate').textContent = `${lines} linhas/s`; lines = 0; }, 1000);
+$('#pause').onclick = () => { paused = !paused; $('#pause').textContent = paused ? 'Continuar' : 'Pausar'; };
+$('#clear').onclick = () => { $('#log').innerHTML = ''; for (let i = 0; i < 8; i++) st.hits[i] = 0; hhSwaps = 0; $('#kc').textContent = '0 pisadas'; $('#hc').textContent = '0 trocas'; };
+load();
+</script>
+</body>
+</html>
