@@ -1,5 +1,9 @@
 # baterna.ia: guia de montagem
 
+> **Diário da primeira montagem.** A ordem dos pads mudou depois: a montagem atual (cabos P10 em bornes,
+> todos os pads no mesmo padrão) está em [gabarito_protoboard_v2.html](gabarito_protoboard_v2.html).
+> O circuito de cada canal e as lições daqui continuam valendo.
+
 Estado em 2026-10-21. Versão visual: abra `docs/gabarito.html` no navegador.
 
 ## Convenções da protoboard (830 pontos, na horizontal)

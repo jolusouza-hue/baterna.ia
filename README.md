@@ -5,83 +5,92 @@ que manda cada batida para um **painel no navegador**. O painel toca os sons (11
 em 3D, calibra cada pad e ensina: tem um **curso** com 12 módulos e uma pista estilo "guitar hero" com as
 **suas músicas** (você cola um link ou envia um arquivo, e ele separa a bateria e cria a pista sozinho).
 
-![placa](hardware/imagens/placa_3d.png)
+![protoboard](docs/imagens/protoboard.png)
+
+*A montagem de referência: 7 pads na protoboard, cada um chegando por um cabo P10 num borne de parafuso.*
 
 ```
- piezo ──► circuito de proteção ──► Arduino Leonardo ──USB──► PC (painel no navegador) ──► som
- pedal ─────────────────────────────►    (firmware)             calibração · curso · músicas
+ pad (piezo) ──cabo P10──► borne ──► proteção ──► Arduino Leonardo ──USB──► PC (painel) ──► som
+ pedal ──────cabo P10──► borne ──────────────────►   (firmware)       calibração · curso · músicas
 ```
 
 ---
 
 ## 1. Peças
 
-### Eletrônica (montagem na protoboard)
+### Eletrônica (protoboard)
 
 | Peça | Qtd. | Observação |
 |---|---|---|
 | Arduino **Leonardo** (ou compatível com ATmega32U4) | 1 | precisa ser 32U4: o firmware usa USB MIDI |
-| Disco piezo 27 a 35 mm com fios | 7 | caixa, tom 1, tom 2, surdo, chimbal, crash, ride |
+| Protoboard 830 pontos | 1 | |
+| Kit de jumpers rígidos 22 AWG (2 a 125 mm) | 1 | o gabarito diz o tamanho de cada jumper |
 | Resistor 1 MΩ | 7 | 1 por pad (descarrega o piezo) |
 | Resistor 10 kΩ | 7 | 1 por pad, em série com a entrada |
 | Diodo BAT85 ou 1N4148 | 14 | 2 por pad (protegem a entrada contra picos) |
-| Protoboard 830 pontos + jumpers | 1 | |
-| Fio de eletrônica (para estender os fios dos piezos) | alguns metros | |
+| Borne de parafuso 2 vias (KF301) | 9 | 1 por pad e 1 por pedal: o cabo P10 entra aqui |
 | Cabo USB do Leonardo | 1 | |
+
+### Pads e cabos
+
+| Peça | Qtd. | Observação |
+|---|---|---|
+| Disco piezo 27 a 35 mm | 7 | caixa, tom 1, tom 2, surdo, chimbal, crash, ride |
+| Jack P10 fêmea (mono) | 7 | fica no pad, soldado no piezo (vermelho na ponta, preto no terra) |
+| Cabo P10 | 7 | uma ponta vai no pad; na outra, corte o plug e prenda os fios no borne |
+| Pad | 7 | pad de estudo de borracha, pad de bateria eletrônica usado, EVA grosso sobre madeira |
+
+O piezo vai colado embaixo do centro do pad, com fita dupla-face fina.
 
 ### Pedais
 
 | Peça | Qtd. | Observação |
 |---|---|---|
-| Pedal de sustain de teclado, plug P10, **normalmente aberto** | 1 ou 2 | bumbo e (opcional) pedal do chimbal |
-| Adaptador P10 → P2 + borne de 4 parafusos | 1 por pedal | liga o pedal na protoboard |
+| Pedal de sustain de teclado, plug P10 | 1 ou 2 | bumbo e (opcional) pedal do chimbal; aberto ou fechado, o painel inverte |
+| Cabo/adaptador P10 com uma ponta cortada | 1 por pedal | os dois fios vão num borne |
 
-### Pads
+### Placa própria (projeto, ainda não fabricado)
 
-Qualquer superfície que vibre e não faça muito barulho: pad de estudo de borracha, pads de bateria eletrônica
-usados, EVA grosso sobre madeira. O piezo vai colado embaixo do centro do pad, com fita dupla-face fina.
-
-### Placa pronta (opcional, no lugar da protoboard)
-
-A pasta [`hardware/`](hardware/README.md) tem uma placa de 100 × 100 mm que encaixa em cima do Leonardo, com
-9 jacks P10 (7 pads e 2 pedais). Os arquivos para pedir já montada na JLCPCB estão em `hardware/fabricacao/`
-(Gerber, BOM e posições). Veja as peças e as ligações em [hardware/README.md](hardware/README.md).
+A pasta [`hardware/`](hardware/README.md) tem o projeto de uma placa de 100 × 100 mm que encaixa em cima do
+Leonardo, com 9 jacks P10 (7 pads e 2 pedais), e os arquivos para a JLCPCB em `hardware/fabricacao/`.
+**Ela ainda não foi fabricada nem testada**: a montagem que funciona hoje é a da protoboard. Use por sua conta.
 
 ---
 
 ## 2. Montagem
 
-O guia passo a passo da protoboard, com o furo de cada peça, está em [docs/montagem.md](docs/montagem.md).
-Há também gabaritos para imprimir e conferir em [`docs/`](docs/) (abra os `.html` no navegador).
+O gabarito da protoboard, furo por furo e pad por pad, está em
+[`docs/gabarito_protoboard_v2.html`](docs/gabarito_protoboard_v2.html): baixe e abra no navegador (dá para imprimir
+e marcar cada peça). Todos os pads seguem o mesmo padrão; a imagem do topo é a visão geral dele.
+O [`docs/montagem.md`](docs/montagem.md) explica o circuito, os pedais e o que deu errado no caminho.
 
-Um canal de piezo (repita para cada pad):
+Um canal (repita para cada pad):
 
 ```
- piezo + (vermelho) ──┬── 1 MΩ ── GND ── piezo − (preto)
-                      │
-                      └── 10 kΩ ──┬──────────► entrada (A0 a A6)
-                                  │
-                       diodo A:   ├──▶|── 5V    (faixa do diodo no 5V)
-                       diodo B:   └──|◀── GND   (faixa do diodo na entrada)
+ borne: fio vermelho (ponta) ──┬── 1 MΩ ── GND ── borne: fio preto (terra)
+                               │
+                               └── 10 kΩ ──┬──────────► entrada do Arduino
+                                           │
+                                diodo A:   ├──▶|── 5V    (faixa do diodo no 5V)
+                                diodo B:   └──|◀── GND   (faixa do diodo na entrada)
 ```
 
-| Pad | Pino do Leonardo |
-|---|---|
-| Caixa | A0 |
-| Tom 1 | A1 |
-| Tom 2 | A2 |
-| Surdo | A3 |
-| Chimbal | A4 |
-| Crash | A5 |
-| Ride | A6 (= pino digital 4) |
-| Bumbo (pedal) | pino 6 e pino 2 |
-| Pedal do chimbal | pino 8 e pino 10 |
+Onde cada pad entra, na ordem da protoboard (da esquerda para a direita):
+
+| Pad | Crash | Chimbal | Caixa | Tom 1 | Surdo | Tom 2 | Ride |
+|---|---|---|---|---|---|---|---|
+| Entrada | A0 | A2 | A3 | A5 | A8 (pino 8) | A9 (pino 9) | A7 (pino 6) |
+
+Ligou em outra entrada? Não precisa refazer: no painel, **Kit inteiro → O que cada P10 toca** escolhe qual som
+cada entrada toca. Os pedais vão em dois pinos digitais quaisquer (um deles fica em LOW e faz de terra), e o botão
+**Detectar pedais** acha quais são.
 
 Dicas que pouparam tempo:
-- Sempre ligue o GND do Arduino ao trilho − da protoboard. Sem isso, o canal "flutua" e dispara sozinho.
+- Ligue o GND do Arduino nas duas metades do trilho − (o trilho é cortado no meio). Sem terra, o canal "flutua"
+  e dispara sozinho.
 - O piezo solto na mesa dá várias batidas por pancada. Cole no pad e só então calibre.
-- Pedal: os dois fios vão direto nos dois pinos (um deles fica em LOW e faz de terra). Se usar outros pinos,
-  o botão **Detectar pedais** do painel acha quais são (o guia da protoboard usa o 7; a placa usa 7/3 e 8/9).
+- Pad com ruído parado? Primeiro troque o cabo P10 (malha partida é comum) e depois o furo da protoboard
+  (furo gasto também faz ruído).
 
 ---
 

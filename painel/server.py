@@ -45,7 +45,7 @@ KICK_KEYS = ("vel", "mask", "inv", "rel")
 KICK_PAD = 7
 HIHAT_PAD = 4
 # qual entrada analógica (A0..A6) cada peça lê: Caixa, Tom 1, Tom 2, Surdo, Chimbal, Crash, Ride
-DEFAULT_PINS = [3, 5, 9, 4, 2, 0, 7]
+DEFAULT_PINS = [3, 5, 9, 8, 2, 0, 7]   # Caixa A3, Tom 1 A5, Tom 2 A9, Surdo A8, Chimbal A2, Crash A0, Ride A7 (gabarito v2)
 GLOBAL_DEFAULTS = {"master": 0.8, "gamma": 0.8, "sens": 100, "gain": 0, "fast": 0, "rise": 8, "late": 0, "latek": 300, "xtalk": 35, "xwin": 40, "xhold": 3, "ref": -1,
                    "studio": 0, "reverb": 30, "room": 50, "ambvol": 30, "bass": 0, "treble": 0, "hhinv": 0, "hhopen": 0, "vary": 1,
                    "hpf": 0, "auto": 2.0, "midi": 1}

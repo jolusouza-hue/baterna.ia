@@ -51,8 +51,8 @@ const uint8_t NCH = 7;
 // "SET <peça> pin <0-6>"; sem esse comando vale a ligação abaixo.
 // A6..A11 do Leonardo ficam na barra digital: A6 = pino 4, A7 = 6, A8 = 8, A9 = 9, A10 = 10, A11 = 12
 const uint8_t AN[12] = {A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11};
-// Ordem na protoboard (2026-12-05): Crash A0, Chimbal A2, Caixa A3, Tom 1 A5, Surdo A4, Tom 2 A9 (pino 9), Ride A7 (pino 6)
-uint8_t PINS[NCH] = {A3, A5, A9, A4, A2, A0, A7};
+// Ordem na protoboard (gabarito v2): Crash A0, Chimbal A2, Caixa A3, Tom 1 A5, Surdo A8 (pino 8), Tom 2 A9 (pino 9), Ride A7 (pino 6)
+uint8_t PINS[NCH] = {A3, A5, A9, A8, A2, A0, A7};
 
 // Pedal do bumbo (chave normalmente aberta entre o pino 7 e o GND). Aparece como pad 7.
 // Comandos: SET 7 en|vel|mask|inv|rel <valor>. Saída: PAD:7:<vel>:0 quando o pedal é pisado.
